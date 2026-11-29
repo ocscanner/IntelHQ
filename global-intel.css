@@ -79,3 +79,4 @@
 .ho-title a:hover{color:var(--accent);text-decoration:underline}
 #ho-hours{appearance:auto;background:var(--bg2)}
 .gi-hint a{color:var(--accent)}
+.gi-dot.lim{background:var(--warn)}

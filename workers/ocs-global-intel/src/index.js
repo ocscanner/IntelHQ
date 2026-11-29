@@ -59,7 +59,10 @@ export async function collect(env, now = Date.now(), { force = false, only = nul
     if (only) return only.includes(f.id);
     if (force) return true;
     const last = health.get(f.id);
-    return !last || !last.last_attempt || now - new Date(last.last_attempt) >= f.everyMin * 60e3 - 30e3;
+    if (!last || !last.last_attempt) return true;
+    // A source that answered 429 (too many requests) gets 4x the gap before the next try.
+    const gapMin = /\b429\b/.test(last.last_error || '') ? f.everyMin * 4 : f.everyMin;
+    return now - new Date(last.last_attempt) >= gapMin * 60e3 - 30e3;
   });
 
   const results = await Promise.allSettled(due.map((f) => f.run(now)));
@@ -199,7 +202,9 @@ async function handle(request, env) {
     const feeds = FEEDS.map((f) => {
       const h = rows.get(f.id) || {};
       const stale = h.last_success ? now - new Date(h.last_success) > f.everyMin * 60e3 * 4 + 5 * 60e3 : true;
-      return { id: f.id, label: f.label, everyMin: f.everyMin, ok: h.ok === 1 && !stale, stale, lastAttempt: h.last_attempt || null, lastSuccess: h.last_success || null, lastError: h.last_error || '', items: h.items ?? null, blocked: h.blocked ?? 0, terms: TERMS[f.id] || '' };
+      // 429 = the source is rate-limiting Cloudflare's shared addresses: not a fault here, retried with backoff.
+      const limited = h.ok === 0 && /\b429\b/.test(h.last_error || '');
+      return { id: f.id, label: f.label, everyMin: f.everyMin, ok: h.ok === 1 && !stale, stale, limited, lastAttempt: h.last_attempt || null, lastSuccess: h.last_success || null, lastError: h.last_error || '', items: h.items ?? null, blocked: h.blocked ?? 0, terms: TERMS[f.id] || '' };
     });
     return json({ version: VERSION, feeds, denylistPatterns: DENYLIST_SIZE, blockedLastRun: feeds.reduce((s, f) => s + (f.blocked || 0), 0), snapshotBuiltAt: snap ? snap.builtAt : null });
   }

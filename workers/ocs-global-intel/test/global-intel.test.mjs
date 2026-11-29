@@ -246,3 +246,24 @@ test('K-index readings 3 hours apart during one storm are one item, at its stron
   assert.match(now.title, /G3/);
   assert.equal(now.itemCount, 2);
 });
+
+test('a source answering 429 is marked rate-limited and retried later, not every run', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => { const u = String(input instanceof Request ? input.url : input); if (u.includes('eonet')) { calls.push(u); return new Response('slow down', { status: 429 }); } return realFetch(input); };
+  const t0 = NOW + 60 * 60e3;
+  await mod.collect(env, t0, { only: ['eonet'] });
+  let h = (await get('/v1/health')).body.feeds.find((f) => f.id === 'eonet');
+  assert.equal(h.ok, false);
+  assert.equal(h.limited, true);
+  const before = calls.length;
+  await mod.collect(env, t0 + 31 * 60e3);               // normal gap is 30 min; after a 429 it is 120
+  assert.ok(!calls.slice(before).some((u) => u.includes('eonet')), 'not retried after 31 min');
+  const mid = calls.length;
+  await mod.collect(env, t0 + 121 * 60e3);
+  assert.ok(calls.slice(mid).some((u) => u.includes('eonet')), 'retried once the 4x gap has passed');
+  globalThis.fetch = realFetch;
+  await mod.collect(env, t0 + 242 * 60e3);
+  h = (await get('/v1/health')).body.feeds.find((f) => f.id === 'eonet');
+  assert.equal(h.ok, true);
+  assert.equal(h.limited, false);
+});

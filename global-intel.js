@@ -264,12 +264,15 @@
   function reportHealth(h) {
     const feeds = h.feeds || [];
     const ok = feeds.filter((f) => f.ok).length;
+    const limited = feeds.filter((f) => !f.ok && f.limited).length;
     const btn = $('#gi-health');
-    if (btn) { btn.textContent = `Feeds ${ok}/${feeds.length}`; btn.classList.toggle('warn', ok < feeds.length); }
+    if (btn) { btn.textContent = `Feeds ${ok}/${feeds.length}` + (limited ? ` · ${limited} limited` : ''); btn.classList.toggle('warn', ok + limited < feeds.length); }
     if (typeof markHealth !== 'function') return;
     // One Status row for the whole service, so a bad hour can't flood the Briefing timeline.
     // Per-feed detail is in this page's Feeds panel.
-    const bad = feeds.filter((f) => !f.ok);
+    // Sources that answered 429 (rate-limiting Cloudflare's shared addresses) are retried with backoff
+    // and shown in the Feeds panel; they don't count as failures here.
+    const bad = feeds.filter((f) => !f.ok && !f.limited);
     markHealth('Global Intelligence', true); // eslint-disable-line no-undef
     markHealth('Global Intelligence feeds', !bad.length, (bad.length ? `${bad.length} of ${feeds.length} failing: ` : '') + bad.map((f) => f.label + (f.lastError ? ': ' + f.lastError : '')).join('; ')); // eslint-disable-line no-undef
   }
@@ -360,7 +363,7 @@
   function showHealth() {
     const h = S.health;
     if (!h) { openDrawer('Feeds', '<div class="gi-empty">No health data yet.</div>'); return; }
-    const rows = (h.feeds || []).map((f) => `<tr><td><span class="gi-dot ${f.ok ? 'ok' : 'bad'}"></span>${esc(f.label)}</td><td>${f.lastSuccess ? esc(ago(f.lastSuccess)) : 'never'}</td><td>${f.items ?? '–'}</td><td class="gi-meta">${esc(f.ok ? f.terms : (f.lastError || 'stale'))}</td></tr>`).join('');
+    const rows = (h.feeds || []).map((f) => `<tr><td><span class="gi-dot ${f.ok ? 'ok' : f.limited ? 'lim' : 'bad'}"></span>${esc(f.label)}</td><td>${f.lastSuccess ? esc(ago(f.lastSuccess)) : 'never'}</td><td>${f.items ?? '–'}</td><td class="gi-meta">${esc(f.ok ? f.terms : f.limited ? 'Rate-limited by the source (429); retrying less often' : (f.lastError || 'stale'))}</td></tr>`).join('');
     openDrawer('Feeds', `<table class="gi-table"><thead><tr><th>Feed</th><th>Last update</th><th>Items</th><th>Terms / error</th></tr></thead><tbody>${rows}</tbody></table>
       <p class="gi-hint">Protective-operations filter: ${esc(h.denylistPatterns)} rules. Items it held back in the latest runs: ${esc(h.blockedLastRun)}. They never appear here, in briefs, the digest or Discovery; read them on the <a href="#heldops" data-gi="open-held">Held: Protective Ops</a> page.</p>`);
   }
