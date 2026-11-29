@@ -35,7 +35,11 @@ function sameEvent(c, it) {
     return t <= 12 * H && titleSimilarity(c.tokens, it._tokens) >= 0.5;
   }
   if (it.family !== c.rep.family) return false;
-  if (it.lat === null || c.rep.lat === null) return it.id === c.rep.id;
+  if (it.lat === null || c.rep.lat === null) {
+    // NOAA issues a K-index every 3 hours; readings during one storm are one event.
+    if (it.family === 'geomag') return t <= 12 * H;
+    return it.id === c.rep.id;
+  }
   const d = haversineKm(it.lat, it.lon, c.rep.lat, c.rep.lon);
   if (it.family === 'quake') {
     const dm = Math.abs((it.magnitude ?? 0) - (c.rep.magnitude ?? 0));

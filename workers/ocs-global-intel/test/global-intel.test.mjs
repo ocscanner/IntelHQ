@@ -233,3 +233,16 @@ test('held list is also refused from the public internet', async () => {
   const r = await get('/v1/held', { 'CF-Connecting-IP': '203.0.113.9' });
   assert.equal(r.status, 403);
 });
+
+test('K-index readings 3 hours apart during one storm are one item, at its strongest level', async () => {
+  const { clusterItems } = await import('../src/cluster.js');
+  const { _parse } = await import('../src/feeds.js');
+  const a = _parse.swpcItems([{ time_tag: '2026-11-29T12:00:00', Kp: 5.33 }], []);
+  const b = _parse.swpcItems([{ time_tag: '2026-11-29T15:00:00', Kp: 7.0 }], []);
+  const c = _parse.swpcItems([{ time_tag: '2026-11-27T03:00:00', Kp: 6.0 }], []);   // a separate storm two days earlier
+  const out = clusterItems([...a, ...b, ...c], NOW);
+  assert.equal(out.length, 2);
+  const now = out.find((x) => x.lastAt.startsWith('2026-11-29'));
+  assert.match(now.title, /G3/);
+  assert.equal(now.itemCount, 2);
+});
