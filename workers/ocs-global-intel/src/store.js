@@ -31,6 +31,12 @@ export async function recentItems(db, sinceIso, limit = 4000) {
   return (results || []).map(rowToItem);
 }
 
+// Slow-moving kinds (CISA vulnerability notices) stay listed for a week, not 48 hours.
+export async function recentOfKind(db, kind, sinceIso, limit = 200) {
+  const { results } = await db.prepare('SELECT * FROM items WHERE blocked = 0 AND kind = ? AND at >= ? ORDER BY at DESC LIMIT ?').bind(kind, sinceIso, limit).all();
+  return (results || []).map(rowToItem);
+}
+
 export async function heldItems(db, sinceIso, limit = 200) {
   const { results } = await db.prepare('SELECT * FROM items WHERE blocked = 1 AND at >= ? ORDER BY at DESC LIMIT ?').bind(sinceIso, limit).all();
   return (results || []).map(rowToItem);

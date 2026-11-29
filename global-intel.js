@@ -18,12 +18,12 @@
   const POLL_MS = 2 * 60e3;       // while the page is open
   const TOP_MS = 5 * 60e3;        // Briefing + Discovery, always
   const KINDS = [
-    ['all', 'All'], ['quake', 'Quakes'], ['alert', 'Alerts'], ['fire', 'Fires'], ['hazard', 'Hazards'], ['news', 'News'], ['space', 'Space'],
+    ['all', 'All'], ['quake', 'Quakes'], ['alert', 'Alerts'], ['fire', 'Fires'], ['hazard', 'Hazards'], ['news', 'News'], ['space', 'Space'], ['cyber', 'Cyber'],
   ];
-  const KIND_LABEL = { quake: 'Earthquake', alert: 'NWS alert', fire: 'Wildfire', hazard: 'Hazard', news: 'News', space: 'Space weather', event: 'Event' };
-  const KIND_COLOR = { quake: '#ff9f1c', alert: '#ff3b30', fire: '#ff4d2e', hazard: '#b388ff', news: '#00b4ff', space: '#00ff9d', event: '#7a9aaa' };
+  const KIND_LABEL = { quake: 'Earthquake', alert: 'NWS alert', fire: 'Wildfire', hazard: 'Hazard', news: 'News', space: 'Space weather', cyber: 'Exploited vulnerability', event: 'Event' };
+  const KIND_COLOR = { quake: '#ff9f1c', alert: '#ff3b30', fire: '#ff4d2e', hazard: '#b388ff', news: '#00b4ff', space: '#00ff9d', cyber: '#ffd60a', event: '#7a9aaa' };
   const VER = {
-    official: ['Official', 'Official source (USGS, NWS, GDACS, NASA, NIFC or NOAA)'],
+    official: ['Official', 'Official source (USGS, NWS, GDACS, NASA, NIFC, NOAA or CISA)'],
     corroborated: ['Corroborated', 'Carried by 2 or more different outlets'],
     unverified: ['Unverified', 'One outlet or a machine-collected signal: check before use'],
     verified: ['Verified', 'Checked by you'],
@@ -38,7 +38,12 @@
     map: null, itemLayer: null, camLayer: null, camsOn: store.get('ocs-gi-cams', false), camTimer: null,
     markers: new Map(), selected: null, pollTimer: null, loading: false, sent: new Set(store.get('ocs-gi-sent', [])),
     verified: new Set(store.get('ocs-gi-verified', [])), brief: null,
+    shipLayer: null, shipsOn: store.get('ocs-gi-ships', false), shipTimer: null, shipsOff: false,
+    wall: store.get('ocs-gi-wall', []), camIndex: new Map(), previewTimer: null,
   };
+  const CA_BOX = [-124.5, 32.5, -114.1, 42.05];
+  const WALL_MAX = 9;
+  const inCA = (lat, lon) => lat !== null && lat !== undefined && lon >= CA_BOX[0] && lon <= CA_BOX[2] && lat >= CA_BOX[1] && lat <= CA_BOX[3];
 
   const $ = (sel, root) => (root || document).querySelector(sel);
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -84,6 +89,7 @@
         <div class="gi-title"><h2>🌐 Global Intelligence</h2><span class="gi-sub" id="gi-updated">Loading…</span></div>
         <div class="gi-actions">
           <button type="button" class="gi-btn" data-gi="health" id="gi-health" title="Feed health (also on the Status tab)">Feeds …</button>
+          <button type="button" class="gi-btn" data-gi="wall" id="gi-wallbtn" title="Cameras you pinned">Camera wall (0)</button>
           <button type="button" class="gi-btn" data-gi="brief">Brief</button>
           <button type="button" class="gi-btn" data-gi="refresh" aria-label="Refresh">↻</button>
         </div>
@@ -93,12 +99,15 @@
       <div class="gi-body">
         <div class="gi-mapwrap">
           <div id="gi-map" class="gi-map" aria-label="Map of current items"></div>
-          <label class="gi-cams" id="gi-cams-wrap" hidden><input type="checkbox" id="gi-cams"> Caltrans cameras</label>
+          <div class="gi-layers">
+            <label class="gi-cams" id="gi-cams-wrap" hidden><input type="checkbox" id="gi-cams"> Caltrans cameras</label>
+            <label class="gi-cams" id="gi-ships-wrap" hidden title="Ships near the Ports of LA and Long Beach and along the coast (AIS)"><input type="checkbox" id="gi-ships"> <span id="gi-ships-label">Ships</span></label>
+          </div>
           <div class="gi-mapnote" id="gi-mapnote"></div>
         </div>
         <div class="gi-list" id="gi-list" aria-live="polite"></div>
       </div>
-      <div class="gi-foot">Sources: USGS, NWS, GDACS (EC JRC), NASA EONET, NIFC, NOAA SWPC, GDELT and publisher RSS (headlines and links), Caltrans, Wikipedia (CC BY-SA). Nothing here is published automatically: items go to the Discovery Inbox as Unverified until you check them. Protective-operations items are held out of this page and listed only under Intel → Held: Protective Ops.</div>
+      <div class="gi-foot">Sources: USGS, NWS, GDACS (EC JRC), NASA EONET, NIFC, NOAA SWPC, GDELT and publisher RSS (headlines and links), CISA, Caltrans (cameras and live video), aisstream.io (ships, when switched on), Wikipedia (CC BY-SA). Video player: hls.js (Apache-2.0). Nothing here is published automatically: items go to the Discovery Inbox as Unverified until you check them. Protective-operations items are held out of this page and listed only under Intel → Held: Protective Ops.</div>
       <div class="gi-drawer" id="gi-drawer" hidden>
         <div class="gi-drawer-card" role="dialog" aria-modal="true" aria-labelledby="gi-drawer-title">
           <div class="gi-drawer-head"><h3 id="gi-drawer-title"></h3><button type="button" class="gi-btn" data-gi="close" aria-label="Close">✕</button></div>
@@ -106,6 +115,8 @@
         </div>
       </div>`;
     $('#gi-cams').checked = S.camsOn;
+    $('#gi-ships').checked = S.shipsOn;
+    renderWallBtn();
   }
 
   function renderPresets() {
@@ -115,6 +126,10 @@
     const cw = $('#gi-cams-wrap');
     const pr = S.presets.find((p) => p.id === S.preset);
     if (cw) cw.hidden = !(pr && pr.cameras);
+    const sw = $('#gi-ships-wrap');
+    if (sw) sw.hidden = S.preset !== 'socal';
+    if (S.preset !== 'socal' && S.shipLayer) S.shipLayer.clearLayers();
+    else if (S.shipsOn) loadShips();
   }
 
   function renderKinds() {
@@ -137,7 +152,9 @@
     const v = verOf(c);
     const [vLabel, vTitle] = VER[v] || VER.unverified;
     const src = c.sources.slice(0, 3).join(', ') + (c.sources.length > 3 ? ' +' + (c.sources.length - 3) : '');
-    const when = c.kind === 'alert' && c.ends ? 'until ' + pt(c.ends) : ago(c.lastAt) + ' · ' + pt(c.lastAt);
+    const when = c.kind === 'alert' && c.ends ? 'until ' + pt(c.ends)
+      : c.kind === 'cyber' ? 'added to CISA\'s list ' + new Date(c.lastAt).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
+      : ago(c.lastAt) + ' · ' + pt(c.lastAt);
     const href = safeHref(c.url);
     const sent = S.sent.has(c.id);
     return `<article class="gi-card sev${c.severity}${S.selected === c.id ? ' sel' : ''}" data-id="${esc(c.id)}">
@@ -148,6 +165,7 @@
       <div class="gi-card-actions">
         <button type="button" class="gi-btn${sent ? ' done' : ''}" data-gi="discovery" data-id="${esc(c.id)}">${sent ? 'In Discovery ✓' : 'Send to Discovery'}</button>
         ${c.lat !== null && c.lat !== undefined ? `<button type="button" class="gi-btn" data-gi="dossier" data-id="${esc(c.id)}">Dossier</button>` : ''}
+        ${inCA(c.lat, c.lon) ? `<button type="button" class="gi-btn" data-gi="nearcams" data-id="${esc(c.id)}" title="Caltrans cameras within 8 km">Cameras nearby</button>` : ''}
         <button type="button" class="gi-btn" data-gi="verify" data-id="${esc(c.id)}" title="Mark as checked by you (this device only)">${v === 'verified' ? 'Unmark' : 'Mark verified'}</button>
         ${href ? `<a class="gi-btn" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Source ↗</a>` : ''}
       </div>
@@ -176,6 +194,7 @@
     L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${base}_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16 }).addTo(S.map);
     S.itemLayer = L.layerGroup().addTo(S.map);
     S.camLayer = L.layerGroup().addTo(S.map);
+    S.shipLayer = L.layerGroup().addTo(S.map);
     S.map.on('moveend', () => { if (S.camsOn) scheduleCams(); });
     fitPreset();
   }
@@ -215,29 +234,243 @@
     }
   }
 
-  // Caltrans cameras
+  // ── Caltrans cameras ─────────────────────────────────────────────────────
+  // Dots on the map; zoomed in close, the nearest few show a live still above their dot.
+  // A click opens the viewer: live video when Caltrans has it, the still (refreshed) when it doesn't
+  // or when the stream is down, which happens to about a third of streams at any moment.
+  const PREVIEW_ZOOM = 12, PREVIEW_MAX = 8;
+  const bust = (u) => u + (u.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 30000);
+  function camLine(cam) { return [cam.route, cam.dir, cam.place].filter(Boolean).join(' · '); }
   function scheduleCams() { clearTimeout(S.camTimer); S.camTimer = setTimeout(loadCams, 600); }
   async function loadCams() {
+    clearInterval(S.previewTimer);
     if (!S.map || !S.camsOn) { if (S.camLayer) S.camLayer.clearLayers(); return; }
     const b = S.map.getBounds();
     const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((x) => x.toFixed(3)).join(',');
     try {
       const j = await api('/cameras?bbox=' + bbox);
       S.camLayer.clearLayers();
+      const list = j.cameras || [];
       const note = $('#gi-mapnote');
-      if (j.note && note) note.textContent = j.note;
-      for (const cam of j.cameras || []) {
-        const img = safeHref(cam.image), stream = safeHref(cam.stream || '');
-        const mk = L.circleMarker([cam.lat, cam.lon], { radius: 4, color: '#eef4f8', weight: 1, fillColor: '#00b4ff', fillOpacity: 0.9 });
-        mk.bindPopup(() => `<div class="gi-cam"><strong>${esc(cam.name)}</strong><div>${esc([cam.route, cam.dir, cam.place].filter(Boolean).join(' · '))}</div>
-          ${img ? `<img src="${esc(img + (img.includes('?') ? '&' : '?') + 't=' + Date.now())}" alt="Caltrans camera: ${esc(cam.name)}" loading="lazy" width="320">` : ''}
-          <div class="gi-cam-links">${stream ? `<a href="${esc(stream)}" target="_blank" rel="noopener noreferrer">Live stream ↗</a> · ` : ''}Caltrans</div></div>`, { maxWidth: 340 });
+      if (note) note.textContent = j.note || `${list.length} Caltrans camera${list.length === 1 ? '' : 's'} in view (green = live video)${j.more ? ', zoom in for more' : ''}.` + (S.map.getZoom() < PREVIEW_ZOOM && list.length ? ' Zoom in closer for picture previews.' : '');
+      for (const cam of list) {
+        S.camIndex.set(cam.id, cam);
+        const mk = L.circleMarker([cam.lat, cam.lon], { radius: cam.stream ? 5 : 4, color: '#eef4f8', weight: 1, fillColor: cam.stream ? '#00ff9d' : '#00b4ff', fillOpacity: 0.9 });
+        mk.bindTooltip(esc(cam.name) + (cam.stream ? ' · live video' : ' · still'), { direction: 'top' });
+        mk.on('click', () => openViewer(cam));
         mk.addTo(S.camLayer);
       }
+      if (S.map.getZoom() >= PREVIEW_ZOOM) addPreviews(list);
       if (typeof markHealth === 'function') markHealth('Global Intelligence: Caltrans cameras', true); // eslint-disable-line no-undef
     } catch (e) {
       if (typeof markHealth === 'function') markHealth('Global Intelligence: Caltrans cameras', false, e.message); // eslint-disable-line no-undef
     }
+  }
+  function addPreviews(list) {
+    const c = S.map.getCenter();
+    const pick = list.map((cam) => ({ cam, d: (cam.lat - c.lat) ** 2 + ((cam.lon - c.lng) * Math.cos(c.lat * Math.PI / 180)) ** 2 }))
+      .sort((a, b) => a.d - b.d).slice(0, PREVIEW_MAX).map((x) => x.cam);
+    for (const cam of pick) {
+      const img = safeHref(cam.image);
+      if (!img) continue;
+      const icon = L.divIcon({ className: 'gi-prev', iconSize: [124, 84], iconAnchor: [62, 92],
+        html: `<button type="button" class="gi-prev-card" title="${esc(cam.name)}"><img src="${esc(bust(img))}" alt="" loading="lazy" data-src="${esc(img)}"><span>${esc(cam.name)}</span></button>` });
+      const m = L.marker([cam.lat, cam.lon], { icon, keyboard: false, zIndexOffset: 500 });
+      m.on('click', () => openViewer(cam));
+      m.addTo(S.camLayer);
+    }
+    // Stills change every 1–5 minutes at Caltrans; refresh once a minute while the page is open.
+    S.previewTimer = setInterval(() => {
+      if (!visible()) return;
+      document.querySelectorAll('#gi-map .gi-prev-card img').forEach((im) => { im.src = bust(im.dataset.src); });
+    }, 60e3);
+  }
+
+  // ── Video player (hls.js is loaded on first use, from this site) ─────────
+  const P = { hls: [], timers: [] };
+  let hlsLoading = null;
+  function loadHls() {
+    if (window.Hls) return Promise.resolve(window.Hls);
+    if (!hlsLoading) {
+      hlsLoading = new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = 'assets/vendor/hls/hls.light.min.js?v=1.7.4';
+        sc.onload = () => (window.Hls ? resolve(window.Hls) : reject(new Error('player missing')));
+        sc.onerror = () => { hlsLoading = null; reject(new Error('player failed to load')); };
+        document.head.appendChild(sc);
+      });
+    }
+    return hlsLoading;
+  }
+  function stopPlayers() {
+    P.hls.forEach((h) => { try { h.destroy(); } catch (e) { /* gone */ } });
+    P.hls = [];
+    P.timers.forEach(clearInterval); P.timers = [];
+    document.querySelectorAll('.gi-player video').forEach((v) => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* gone */ } });
+  }
+  function playerHtml(cam, { compact = false } = {}) {
+    const img = safeHref(cam.image);
+    return `<div class="gi-player${compact ? ' compact' : ''}" data-cam="${esc(cam.id)}">
+      <video muted playsinline ${compact ? '' : 'controls'} hidden aria-label="Live video: ${esc(cam.name)}"></video>
+      ${img ? `<img src="${esc(bust(img))}" data-src="${esc(img)}" alt="Caltrans camera: ${esc(cam.name)}">` : '<div class="gi-empty">No picture.</div>'}
+      <div class="gi-vstate"></div>
+    </div>`;
+  }
+  function stillMode(box, why) {
+    const v = box.querySelector('video'), im = box.querySelector('img'), st = box.querySelector('.gi-vstate');
+    if (v) { v.hidden = true; try { v.pause(); } catch (e) { /* ok */ } }
+    if (im) {
+      im.hidden = false;
+      const t = setInterval(() => { if (!document.hidden && box.isConnected) im.src = bust(im.dataset.src); }, 60e3);
+      P.timers.push(t);
+    }
+    if (st) { st.textContent = why; st.className = 'gi-vstate still'; }
+  }
+  async function startPlayer(box, cam, { live = true } = {}) {
+    const stream = safeHref(cam.stream || '');
+    if (!live || !stream) { stillMode(box, stream ? 'Still · tap to play live video' : 'Still image, refreshed every minute (no live video for this camera)'); return; }
+    const v = box.querySelector('video'), im = box.querySelector('img'), st = box.querySelector('.gi-vstate');
+    st.textContent = 'Connecting to live video…'; st.className = 'gi-vstate';
+    let settled = false;
+    const fail = (why) => { if (settled) return; settled = true; stillMode(box, why); };
+    const giveUp = setTimeout(() => fail('Live video is not answering · showing the still'), 15000);
+    v.addEventListener('playing', () => {
+      if (settled) return; settled = true; clearTimeout(giveUp);
+      v.hidden = false; if (im) im.hidden = true;
+      st.textContent = 'LIVE · Caltrans video'; st.className = 'gi-vstate live';
+    }, { once: true });
+    const native = v.canPlayType('application/vnd.apple.mpegurl') && !(window.MediaSource || window.ManagedMediaSource);
+    try {
+      if (native) {
+        v.addEventListener('error', () => { clearTimeout(giveUp); fail('Live video is down · showing the still'); }, { once: true });
+        v.src = stream;
+      } else {
+        const Hls = await loadHls();
+        if (!Hls.isSupported()) throw new Error('this browser cannot play live video');
+        const h = new Hls({ enableWorker: false, maxBufferLength: 10, backBufferLength: 0 });
+        P.hls.push(h);
+        h.on(Hls.Events.ERROR, (e, d) => { if (d && d.fatal) { clearTimeout(giveUp); try { h.destroy(); } catch (x) { /* gone */ } fail('Live video is down · showing the still'); } });
+        h.loadSource(stream);
+        h.attachMedia(v);
+      }
+      // The picture shows until the first frame plays, so there is never a black box.
+      v.play().catch(() => {});
+    } catch (e) { clearTimeout(giveUp); fail(e.message + ' · showing the still'); }
+  }
+
+  function camMeta(cam) {
+    return `<div class="gi-meta">${esc(camLine(cam))}${cam.county ? ' · ' + esc(cam.county) + ' County' : ''}${cam.km !== undefined ? ' · ' + esc(cam.km) + ' km away' : ''}</div>`;
+  }
+  function openViewer(cam, { back = null } = {}) {
+    S.camIndex.set(cam.id, cam);
+    const pinned = S.wall.some((w) => w.id === cam.id);
+    openDrawer('Camera', `
+      ${back ? `<button type="button" class="gi-btn" data-gi="${esc(back)}">← Back</button>` : ''}
+      <h4 class="gi-h">${esc(cam.name)}</h4>${camMeta(cam)}
+      ${playerHtml(cam)}
+      <div class="gi-card-actions">
+        <button type="button" class="gi-btn${pinned ? ' done' : ''}" data-gi="pin" data-id="${esc(cam.id)}">${pinned ? 'On your wall ✓' : 'Pin to camera wall'}</button>
+        ${S.map ? `<button type="button" class="gi-btn" data-gi="cam-map" data-id="${esc(cam.id)}">Show on map</button>` : ''}
+        ${safeHref(cam.image) ? `<a class="gi-btn" href="${esc(safeHref(cam.image))}" target="_blank" rel="noopener noreferrer">Still ↗</a>` : ''}
+      </div>
+      <p class="gi-hint">Caltrans public CCTV (credit Caltrans). Live video plays here, muted. About a third of Caltrans streams are down at any time; then the still shows instead.</p>`);
+    const box = $('#gi-drawer-body .gi-player');
+    if (box) startPlayer(box, cam);
+  }
+
+  // ── Camera wall: up to 9 pinned cameras, kept on this device ─────────────
+  function saveWall() { store.set('ocs-gi-wall', S.wall); renderWallBtn(); }
+  function renderWallBtn() { const b = $('#gi-wallbtn'); if (b) b.textContent = `Camera wall (${S.wall.length})`; }
+  function togglePin(id) {
+    const cam = S.camIndex.get(id) || S.wall.find((w) => w.id === id);
+    if (!cam) return false;
+    const i = S.wall.findIndex((w) => w.id === id);
+    if (i >= 0) { S.wall.splice(i, 1); saveWall(); return false; }
+    if (S.wall.length >= WALL_MAX) { alertWallFull(); return false; }
+    const { id: cid, name, route, dir, place, county, lat, lon, image, stream, refreshMin } = cam;
+    S.wall.push({ id: cid, name, route, dir, place, county, lat, lon, image, stream, refreshMin });
+    saveWall();
+    return true;
+  }
+  function alertWallFull() {
+    const st = $('#gi-drawer-body .gi-hint');
+    if (st) st.textContent = `Your wall is full (${WALL_MAX}). Remove one first.`;
+  }
+  function showWall() {
+    stopPlayers();
+    if (!S.wall.length) {
+      openDrawer('Camera wall', '<div class="gi-empty">No cameras pinned yet. Turn on Caltrans cameras, open one, and choose "Pin to camera wall".</div>');
+      return;
+    }
+    openDrawer('Camera wall', `
+      <p class="gi-hint">Stills refresh every minute. Tap ▶ on a tile to play its live video (up to 4 at once).</p>
+      <div class="gi-wall">${S.wall.map((cam) => `<figure class="gi-tile" data-id="${esc(cam.id)}">
+        ${playerHtml(cam, { compact: true })}
+        <figcaption><span>${esc(cam.name)}</span>
+          <span class="gi-tile-btns">${cam.stream ? `<button type="button" class="gi-btn sm" data-gi="tile-live" data-id="${esc(cam.id)}" aria-label="Play live video">▶</button>` : ''}
+          <button type="button" class="gi-btn sm" data-gi="tile-open" data-id="${esc(cam.id)}" aria-label="Open">⤢</button>
+          <button type="button" class="gi-btn sm" data-gi="tile-remove" data-id="${esc(cam.id)}" aria-label="Remove from wall">✕</button></span></figcaption>
+      </figure>`).join('')}</div>`);
+    document.querySelectorAll('#gi-drawer-body .gi-tile .gi-player').forEach((box) => {
+      const cam = S.wall.find((w) => w.id === box.dataset.cam);
+      if (cam) startPlayer(box, cam, { live: false });
+    });
+    const card = $('#gi-drawer .gi-drawer-card');
+    if (card) card.classList.add('wide');
+  }
+
+  async function showNearCams(id) {
+    const c = ((S.data && S.data.clusters) || []).find((x) => x.id === id);
+    if (!c) return;
+    openDrawer('Cameras nearby', '<div class="gi-empty">Looking for Caltrans cameras…</div>');
+    try {
+      const j = await api(`/cameras?near=${c.lat.toFixed(4)},${c.lon.toFixed(4)}&km=8`);
+      const list = j.cameras || [];
+      list.forEach((cam) => S.camIndex.set(cam.id, cam));
+      S.nearFor = id;
+      openDrawer('Cameras nearby', `<p class="gi-hint">Within 8 km of: ${esc(c.title)}</p>` + (list.length
+        ? `<div class="gi-wall">${list.map((cam) => `<figure class="gi-tile" data-id="${esc(cam.id)}">${playerHtml(cam, { compact: true })}
+            <figcaption><span>${esc(cam.name)} · ${esc(cam.km)} km</span><span class="gi-tile-btns"><button type="button" class="gi-btn sm" data-gi="tile-open" data-id="${esc(cam.id)}" data-back="nearback" aria-label="Open">⤢</button></span></figcaption></figure>`).join('')}</div>`
+        : '<div class="gi-empty">No Caltrans cameras within 8 km.</div>'));
+      document.querySelectorAll('#gi-drawer-body .gi-tile .gi-player').forEach((box) => {
+        const cam = S.camIndex.get(box.dataset.cam);
+        if (cam) startPlayer(box, cam, { live: false });
+      });
+    } catch (e) { openDrawer('Cameras nearby', `<div class="gi-empty">Could not load cameras (${esc(e.message)}).</div>`); }
+  }
+
+  // ── Ships (AIS), SoCal only, off until the owner adds an aisstream.io key ─
+  const SHIP_COLOR = { cargo: '#00b4ff', tanker: '#ff9f1c', passenger: '#b388ff', fishing: '#00ff9d', tug: '#eef4f8', pleasure: '#7a9aaa', government: '#ff3b30', service: '#ffd60a', other: '#7a9aaa' };
+  const SHIP_LABEL = { cargo: 'Cargo', tanker: 'Tanker', passenger: 'Passenger', fishing: 'Fishing', tug: 'Tug or tow', pleasure: 'Pleasure craft', government: 'Military, law enforcement or rescue', service: 'Pilot or port service', other: 'Other' };
+  function shipLabel(off) {
+    const l = $('#gi-ships-label'); const box = $('#gi-ships');
+    if (l) l.textContent = off ? 'Ships (off: needs key)' : 'Ships';
+    if (box) box.disabled = !!off;
+    const w = $('#gi-ships-wrap'); if (w) w.title = off ? 'Ship tracking is off until a free aisstream.io key is added to the Worker (see the Feeds panel).' : 'Ships near the Ports of LA and Long Beach and along the coast (AIS)';
+  }
+  async function loadShips() {
+    clearTimeout(S.shipTimer);
+    if (!S.map || !S.shipLayer) return;
+    if (!S.shipsOn || S.preset !== 'socal') { S.shipLayer.clearLayers(); return; }
+    try {
+      const j = await api('/ships');
+      S.shipsOff = !!j.off; shipLabel(j.off);
+      S.shipLayer.clearLayers();
+      for (const v of j.ships || []) {
+        if (v.lat === undefined || v.lat === null) continue;
+        const col = SHIP_COLOR[v.cat] || SHIP_COLOR.other;
+        const rot = v.heading ?? v.cog ?? 0;
+        const moving = (v.sog || 0) > 0.5;
+        const icon = L.divIcon({ className: 'gi-ship', iconSize: [14, 14], iconAnchor: [7, 7],
+          html: `<span style="--c:${col};transform:rotate(${Math.round(rot)}deg)" class="${moving ? 'mv' : 'st'}"></span>` });
+        const m = L.marker([v.lat, v.lon], { icon, keyboard: false });
+        m.bindTooltip(`<strong>${esc(v.name || 'MMSI ' + v.mmsi)}</strong><br>${esc(SHIP_LABEL[v.cat] || 'Vessel')}${v.len ? ' · ' + esc(v.len) + ' m' : ''}<br>${moving ? esc((v.sog || 0).toFixed(1)) + ' kn' : 'Stopped or at anchor'}${v.dest ? ' · to ' + esc(v.dest) : ''}<br><span class="gi-meta">heard ${esc(ago(v.seen))}</span>`, { direction: 'top' });
+        m.addTo(S.shipLayer);
+      }
+      const note = $('#gi-mapnote');
+      if (note && !j.off) note.textContent = `${(j.ships || []).length} ships heard in the last 30 minutes (AIS via aisstream.io).`;
+    } catch (e) { /* the Feeds panel shows the AIS feed's health */ }
+    S.shipTimer = setTimeout(() => { if (visible()) loadShips(); else S.shipTimer = setTimeout(loadShips, 120e3); }, 120e3);
   }
 
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -263,18 +496,22 @@
 
   function reportHealth(h) {
     const feeds = h.feeds || [];
-    const ok = feeds.filter((f) => f.ok).length;
-    const limited = feeds.filter((f) => !f.ok && f.limited).length;
+    const on = feeds.filter((f) => !f.off);
+    const ok = on.filter((f) => f.ok).length;
+    const limited = on.filter((f) => !f.ok && f.limited).length;
     const btn = $('#gi-health');
-    if (btn) { btn.textContent = `Feeds ${ok}/${feeds.length}` + (limited ? ` · ${limited} limited` : ''); btn.classList.toggle('warn', ok + limited < feeds.length); }
+    if (btn) { btn.textContent = `Feeds ${ok}/${on.length}` + (limited ? ` · ${limited} limited` : ''); btn.classList.toggle('warn', ok + limited < on.length); }
+    const ais = feeds.find((f) => f.id === 'ais');
+    if (ais) shipLabel(ais.off);
     if (typeof markHealth !== 'function') return;
     // One Status row for the whole service, so a bad hour can't flood the Briefing timeline.
     // Per-feed detail is in this page's Feeds panel.
     // Sources that answered 429 (rate-limiting Cloudflare's shared addresses) are retried with backoff
     // and shown in the Feeds panel; they don't count as failures here.
-    const bad = feeds.filter((f) => !f.ok && !f.limited);
+    // Feeds switched off on purpose (no key yet) aren't failures either.
+    const bad = on.filter((f) => !f.ok && !f.limited);
     markHealth('Global Intelligence', true); // eslint-disable-line no-undef
-    markHealth('Global Intelligence feeds', !bad.length, (bad.length ? `${bad.length} of ${feeds.length} failing: ` : '') + bad.map((f) => f.label + (f.lastError ? ': ' + f.lastError : '')).join('; ')); // eslint-disable-line no-undef
+    markHealth('Global Intelligence feeds', !bad.length, (bad.length ? `${bad.length} of ${on.length} failing: ` : '') + bad.map((f) => f.label + (f.lastError ? ': ' + f.lastError : '')).join('; ')); // eslint-disable-line no-undef
   }
 
   // Significant, non-single-source items go to the Discovery Inbox on their own; anything else on request.
@@ -288,7 +525,8 @@
   }
   function autoDiscovery(list, presetId) {
     if (typeof window.ingestNewsroomCandidates !== 'function') return;
-    const pick = list.filter((c) => c.verification !== 'unverified' && c.severity >= 2 && !S.sent.has(c.id)).slice(0, 10);
+    // Vulnerability notices stay on this page unless sent by hand.
+    const pick = list.filter((c) => c.verification !== 'unverified' && c.severity >= 2 && c.kind !== 'cyber' && !S.sent.has(c.id)).slice(0, 10);
     if (!pick.length) return;
     window.ingestNewsroomCandidates(pick.map((c) => toCandidate(c, presetId)));
     pick.forEach((c) => S.sent.add(c.id));
@@ -324,13 +562,15 @@
   function openDrawer(title, html) {
     const d = $('#gi-drawer');
     if (!d) return;
+    stopPlayers();
+    const card = d.querySelector('.gi-drawer-card'); if (card) card.classList.remove('wide');
     $('#gi-drawer-title').textContent = title;
     $('#gi-drawer-body').innerHTML = html;
     d.hidden = false;
     const close = d.querySelector('[data-gi="close"]');
     if (close) close.focus();
   }
-  function closeDrawer() { const d = $('#gi-drawer'); if (d) d.hidden = true; }
+  function closeDrawer() { stopPlayers(); const d = $('#gi-drawer'); if (d) d.hidden = true; }
 
   async function showBrief() {
     openDrawer('Global brief', '<div class="gi-empty">Building…</div>');
@@ -363,7 +603,7 @@
   function showHealth() {
     const h = S.health;
     if (!h) { openDrawer('Feeds', '<div class="gi-empty">No health data yet.</div>'); return; }
-    const rows = (h.feeds || []).map((f) => `<tr><td><span class="gi-dot ${f.ok ? 'ok' : f.limited ? 'lim' : 'bad'}"></span>${esc(f.label)}</td><td>${f.lastSuccess ? esc(ago(f.lastSuccess)) : 'never'}</td><td>${f.items ?? '–'}</td><td class="gi-meta">${esc(f.ok ? f.terms : f.limited ? 'Rate-limited by the source (429); retrying less often' : (f.lastError || 'stale'))}</td></tr>`).join('');
+    const rows = (h.feeds || []).map((f) => `<tr><td><span class="gi-dot ${f.ok ? 'ok' : f.off ? 'off' : f.limited ? 'lim' : 'bad'}"></span>${esc(f.label)}</td><td>${f.lastSuccess ? esc(ago(f.lastSuccess)) : 'never'}</td><td>${f.items ?? '–'}</td><td class="gi-meta">${esc(f.ok || f.off ? f.terms : f.limited ? 'Rate-limited by the source (429); retrying less often' : (f.lastError || 'stale'))}</td></tr>`).join('');
     openDrawer('Feeds', `<table class="gi-table"><thead><tr><th>Feed</th><th>Last update</th><th>Items</th><th>Terms / error</th></tr></thead><tbody>${rows}</tbody></table>
       <p class="gi-hint">Protective-operations filter: ${esc(h.denylistPatterns)} rules. Items it held back in the latest runs: ${esc(h.blockedLastRun)}. They never appear here, in briefs, the digest or Discovery; read them on the <a href="#heldops" data-gi="open-held">Held: Protective Ops</a> page.</p>`);
   }
@@ -393,6 +633,31 @@
       else if (typeof activateTab === 'function') activateTab('heldops'); // eslint-disable-line no-undef
     }
     else if (act === 'dossier') showDossier(id);
+    else if (act === 'nearcams') showNearCams(id);
+    else if (act === 'nearback' && S.nearFor) showNearCams(S.nearFor);
+    else if (act === 'wall') showWall();
+    else if (act === 'pin') {
+      const added = togglePin(id);
+      const on = S.wall.some((w) => w.id === id);
+      b.textContent = on ? 'On your wall ✓' : 'Pin to camera wall'; b.classList.toggle('done', on);
+      if (!added && !on && S.wall.length >= WALL_MAX) alertWallFull();
+    } else if (act === 'cam-map') {
+      const cam = S.camIndex.get(id);
+      if (cam && S.map) { closeDrawer(); S.map.setView([cam.lat, cam.lon], Math.max(S.map.getZoom(), 13)); }
+    } else if (act === 'tile-open') {
+      const cam = S.camIndex.get(id) || S.wall.find((w) => w.id === id);
+      if (cam) openViewer(cam, { back: b.dataset.back || 'wall' });
+    } else if (act === 'tile-remove') {
+      togglePin(id); showWall();
+    } else if (act === 'tile-live') {
+      const box = document.querySelector(`#gi-drawer-body .gi-tile[data-id="${CSS.escape(id)}"] .gi-player`);
+      const cam = S.wall.find((w) => w.id === id);
+      if (!box || !cam) return;
+      const playing = document.querySelectorAll('#gi-drawer-body .gi-tile .gi-vstate.live').length;
+      if (playing >= 4) { const st = box.querySelector('.gi-vstate'); if (st) st.textContent = 'Up to 4 live at once: stop one first'; return; }
+      b.disabled = true;
+      startPlayer(box, cam, { live: true });
+    }
     else if (act === 'verify') {
       if (S.verified.has(id)) S.verified.delete(id); else S.verified.add(id);
       store.set('ocs-gi-verified', [...S.verified].slice(-500));
@@ -418,7 +683,11 @@
   document.addEventListener('change', (ev) => {
     if (ev.target && ev.target.id === 'gi-cams') {
       S.camsOn = ev.target.checked; store.set('ocs-gi-cams', S.camsOn);
-      if (S.camsOn) loadCams(); else if (S.camLayer) S.camLayer.clearLayers();
+      if (S.camsOn) loadCams(); else { clearInterval(S.previewTimer); if (S.camLayer) S.camLayer.clearLayers(); }
+    }
+    if (ev.target && ev.target.id === 'gi-ships') {
+      S.shipsOn = ev.target.checked; store.set('ocs-gi-ships', S.shipsOn);
+      loadShips();
     }
   });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeDrawer(); });
@@ -433,7 +702,7 @@
       shell();
       if (!ON_HQ) return;
       renderList();
-      setTimeout(() => { ensureMap(); load(true); if (S.camsOn) scheduleCams(); }, 60);
+      setTimeout(() => { ensureMap(); load(true); if (S.camsOn) scheduleCams(); if (S.shipsOn) loadShips(); }, 60);
       S.pollTimer = setInterval(() => { if (visible()) load(); }, POLL_MS);
     } else if (ON_HQ) {
       if (S.map) setTimeout(() => S.map.invalidateSize(), 120);

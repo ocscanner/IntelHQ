@@ -5,6 +5,7 @@
 
 import { fetchJSON, fetchText, rssItems, rssLink, xmlField, num, iso, gdeltDate, hostOf, safeUrl, clip } from './util.js';
 import { PRESETS } from './presets.js';
+import { collectShips } from './ships.js';
 
 const SOCAL = PRESETS.find((p) => p.id === 'socal');
 
@@ -199,6 +200,28 @@ function rssNewsItems(xml, name) {
   }).filter((x) => x.title && x.at && x.sourceUrl);
 }
 
+
+// ── CISA Known Exploited Vulnerabilities (US government work, public domain) ──
+// New entries from the last 14 days. dateAdded is a calendar date (no time), read as noon UTC.
+function kevItems(j, now = Date.now()) {
+  const cutoff = now - 14 * 24 * 3600e3;
+  return (j.vulnerabilities || []).map((v) => {
+    const at = v.dateAdded ? iso(v.dateAdded + 'T12:00:00Z') : null;
+    const ransomware = String(v.knownRansomwareCampaignUse || '').toLowerCase() === 'known';
+    const cve = String(v.cveID || '').trim();
+    if (!/^CVE-\d{4}-\d{4,}$/.test(cve)) return null;
+    return {
+      id: 'kev:' + cve,
+      kind: 'cyber', family: 'kev',
+      title: clip(`CISA adds ${cve}: ${[v.vendorProject, v.product].filter(Boolean).join(' ')}${v.vulnerabilityName ? ' (' + v.vulnerabilityName + ')' : ''}`, 200),
+      summary: clip([v.shortDescription, ransomware ? 'Known use in ransomware campaigns.' : '', v.dueDate ? 'Federal fix deadline ' + v.dueDate + '.' : ''].filter(Boolean).join(' '), 260),
+      lat: null, lon: null, at,
+      source: 'CISA', outlet: 'cisa.gov', sourceUrl: 'https://nvd.nist.gov/vuln/detail/' + cve, license: 'Public domain (CISA)',
+      official: true, severity: ransomware ? 2 : 1, regions: ['us'],
+    };
+  }).filter((x) => x && x.at && new Date(x.at) >= cutoff);
+}
+
 // ── The feed table ──
 // everyMin: how often the cron runs it. The cron fires every 5 minutes.
 const SOCAL_BOX = SOCAL.boxes[0];
@@ -269,7 +292,17 @@ export const FEEDS = [
       return ok.flatMap((r) => r.value);
     },
   },
+  {
+    id: 'cisa-kev', label: 'CISA exploited vulnerabilities (new, 14 days)', everyMin: 60,
+    run: async (now) => kevItems(await fetchJSON('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json', { timeoutMs: 20000 }), now),
+  },
+  {
+    // A map layer, not items: vessel positions go to the 'ships' snapshot, never into lists, briefs or the digest.
+    // Off until the owner adds a free aisstream.io key as the Worker secret AISSTREAM_KEY.
+    id: 'ais', label: 'Ships (AIS: LA/Long Beach and coast)', everyMin: 5, needs: 'AISSTREAM_KEY', layer: true,
+    run: async (now, env) => collectShips(env, now),
+  },
 ];
 
 // Exported for tests.
-export const _parse = { quakeItems, alertItems, gdacsItems, eonetItems, nifcItems, swpcItems, gdeltItems, rssNewsItems };
+export const _parse = { kevItems, quakeItems, alertItems, gdacsItems, eonetItems, nifcItems, swpcItems, gdeltItems, rssNewsItems };

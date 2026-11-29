@@ -19,7 +19,9 @@
  *   /v1/items?preset=&kind=   clustered items for a preset (from the latest snapshot)
  *   /v1/top?n=10              official or corroborated items for the AI digest
  *   /v1/brief?preset=         template brief + "Copy for Claude" prompt
- *   /v1/cameras?bbox=w,s,e,n  Caltrans cameras inside a box (SoCal only)
+ *   /v1/cameras?bbox=w,s,e,n  Caltrans cameras inside a box (California)
+ *   /v1/cameras?near=lat,lon  the closest Caltrans cameras to a point (default 8 km, max 6)
+ *   /v1/ships                 AIS vessel positions, SoCal coast (off until AISSTREAM_KEY is set)
  *   /v1/dossier?lat=&lon=     nearest Wikipedia place + recent items within 150 km
  *   /v1/held?hours=72         items held back by the protective-operations filter, for the
  *                             owner-only "Held: Protective Ops" page in hq (list only, no locations)
@@ -30,7 +32,7 @@ import { PRESETS, presetById, regionsFor, passesPreset } from './presets.js';
 import { isProtectiveOps, matchedRule, DENYLIST_SIZE } from './denylist.js';
 import { clusterItems } from './cluster.js';
 import { buildBrief } from './brief.js';
-import { upsertItems, recentItems, heldItems, nearbyItems, prune, getHealth, setHealth, putSnapshot, getSnapshot } from './store.js';
+import { upsertItems, recentItems, recentOfKind, heldItems, nearbyItems, prune, getHealth, setHealth, putSnapshot, getSnapshot } from './store.js';
 import { fetchJSON, haversineKm, inBox, num, safeUrl, clip } from './util.js';
 
 const VERSION = '1.0.0';
@@ -40,7 +42,7 @@ const TERMS = {
   'usgs-world': 'Public domain (USGS)', 'usgs-socal': 'Public domain (USGS)',
   'nws-socal': 'Public domain (NWS)', 'nws-us': 'Public domain (NWS)',
   gdacs: 'GDACS (EC JRC), attribution', eonet: 'NASA open data, citation', nifc: 'Public (NIFC WFIGS)',
-  swpc: 'Public domain (NOAA)', gdelt: 'Headlines and links via GDELT, citation', 'rss-world': 'Headlines and links only',
+  swpc: 'Public domain (NOAA)', 'cisa-kev': 'Public domain (CISA)', ais: 'aisstream.io, free key; map layer only', gdelt: 'Headlines and links via GDELT, citation', 'rss-world': 'Headlines and links only',
 };
 
 function json(data, status = 200, extra = {}) {
@@ -56,6 +58,7 @@ export async function collect(env, now = Date.now(), { force = false, only = nul
   const nowIso = new Date(now).toISOString();
   const health = new Map((await getHealth(db)).map((h) => [h.feed, h]));
   const due = FEEDS.filter((f) => {
+    if (f.needs && !env[f.needs]) return false;     // switched off until its key is added
     if (only) return only.includes(f.id);
     if (force) return true;
     const last = health.get(f.id);
@@ -65,7 +68,7 @@ export async function collect(env, now = Date.now(), { force = false, only = nul
     return now - new Date(last.last_attempt) >= gapMin * 60e3 - 30e3;
   });
 
-  const results = await Promise.allSettled(due.map((f) => f.run(now)));
+  const results = await Promise.allSettled(due.map((f) => f.run(now, env)));
   const report = [];
   for (let k = 0; k < due.length; k++) {
     const f = due[k], r = results[k];
@@ -73,6 +76,12 @@ export async function collect(env, now = Date.now(), { force = false, only = nul
       const msg = String((r.reason && r.reason.message) || r.reason).slice(0, 160);
       await setHealth(db, { feed: f.id, ok: false, lastAttempt: nowIso, lastError: msg });
       report.push({ feed: f.id, ok: false, error: msg });
+      continue;
+    }
+    if (f.layer) {
+      // Map layers keep their own snapshot; nothing becomes an item.
+      await setHealth(db, { feed: f.id, ok: true, lastAttempt: nowIso, lastSuccess: nowIso, lastError: '', items: r.value.count ?? 0, blocked: 0 });
+      report.push({ feed: f.id, ok: true, items: r.value.count ?? 0 });
       continue;
     }
     let blocked = 0;
@@ -96,7 +105,9 @@ export async function collect(env, now = Date.now(), { force = false, only = nul
 export async function rebuildSnapshots(env, now = Date.now()) {
   const db = env.DB;
   const nowIso = new Date(now).toISOString();
-  const items = await recentItems(db, new Date(now - 48 * H).toISOString());
+  const since48 = new Date(now - 48 * H).toISOString();
+  const items = (await recentItems(db, since48)).filter((i) => i.kind !== 'cyber')
+    .concat(await recentOfKind(db, 'cyber', new Date(now - 7 * 24 * H).toISOString()));
   // Headlines older than 24 h add noise; place-based items stay for 48 h.
   const fresh = items.filter((i) => i.kind !== 'news' || now - new Date(i.at) <= 24 * H);
   const clusters = clusterItems(fresh, now);
@@ -110,6 +121,8 @@ export async function rebuildSnapshots(env, now = Date.now()) {
 
   const top = clusters
     .filter((c) => c.verification !== 'unverified' && now - new Date(c.lastAt) <= 12 * H)
+    // Vulnerability notices are for the hq page only, not the OC-focused digest.
+    .filter((c) => c.kind !== 'cyber')
     // Public digest bar: significant official events, anything official in SoCal, or a story 3+ outlets carry.
     .filter((c) => (c.verification === 'official' && (c.severity >= 2 || (c.regions.includes('socal') && c.severity >= 1))) || (c.kind === 'news' && c.sourceCount >= 3))
     .sort((a, b) => b.score - a.score)
@@ -131,36 +144,60 @@ async function cached(key, ttlMs, fn) {
 const snapshot = (env, name) => cached('snap:' + name, 30e3, () => getSnapshot(env.DB, name));
 
 // ── Cameras (Caltrans, public) ─────────────────────────────────────────────
-const SOCAL_BOX = presetById('socal').boxes[0];
+// Statewide: Caltrans publishes about 2,900 cameras. Every one has a still; about two in three
+// also have live HLS video on wzmedia.dot.ca.gov (CORS open), and roughly a third of those are
+// down at any moment, so hq always keeps the still as the fallback.
+export const CA_BOX = [-124.5, 32.5, -114.1, 42.05];
 function httpsCam(u) {
-  const s = safeUrl(u);
-  return s.replace(/^http:\/\/(cwwp2\.dot\.ca\.gov|wzmedia\.dot\.ca\.gov)/, 'https://$1');
+  const s = safeUrl(String(u || '').trim().replace(/^http:\/\/(cwwp2\.dot\.ca\.gov|wzmedia\.dot\.ca\.gov)/, 'https://$1'));
+  return s;
+}
+// Only an https HLS playlist can play in a browser (some rows carry rtsp:// on Caltrans' own network).
+export function hlsStream(u) {
+  const s = httpsCam(u);
+  return s && /^https:\/\//i.test(s) && /\.m3u8(\?|$)/i.test(s) ? s : null;
+}
+export function mapCamera(f) {
+  const a = (f && f.attributes) || {};
+  const g = (f && f.geometry) || {};
+  const cam = {
+    id: 'caltrans-' + a.OBJECTID, name: a.locationName || 'Caltrans camera', place: a.nearbyPlace || '', route: a.route || '', dir: a.direction || '',
+    county: a.county || '', district: a.district ?? null, lat: num(a.latitude ?? g.y), lon: num(a.longitude ?? g.x),
+    image: httpsCam(a.currentImageURL), stream: a.inService === 'False' ? null : hlsStream(a.streamingVideoURL), refreshMin: num(a.currentImageUpdateFrequency),
+  };
+  return cam.lat !== null && cam.lon !== null && cam.image ? cam : null;
+}
+async function camerasInBox(w, s, e, n) {
+  const key = [w, s, e, n].map((x) => x.toFixed(2)).join(',');
+  return cached('cam:' + key, 10 * 60e3, async () => {
+    const url = 'https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/CCTV/FeatureServer/0/query?where=' + encodeURIComponent("inService='True'") +
+      `&geometry=${key}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects` +
+      '&outFields=OBJECTID,locationName,nearbyPlace,route,direction,county,district,latitude,longitude,inService,currentImageURL,streamingVideoURL,currentImageUpdateFrequency&orderByFields=OBJECTID&resultRecordCount=1000&f=json';
+    const j = await fetchJSON(url, { timeoutMs: 15000 });
+    const cams = (j.features || []).map(mapCamera).filter(Boolean);
+    return { cameras: cams, operator: 'Caltrans', terms: 'Public Caltrans CCTV; credit Caltrans', more: !!j.exceededTransferLimit };
+  });
 }
 async function cameras(bboxParam) {
   const parts = String(bboxParam || '').split(',').map(Number);
   if (parts.length !== 4 || parts.some((x) => !isFinite(x))) return { status: 400, body: { error: 'bbox=w,s,e,n required' } };
   let [w, s, e, n] = parts;
-  // Clamp to Southern California and to a sensible size.
-  w = Math.max(w, SOCAL_BOX[0]); s = Math.max(s, SOCAL_BOX[1]); e = Math.min(e, SOCAL_BOX[2]); n = Math.min(n, SOCAL_BOX[3]);
-  if (w >= e || s >= n) return { status: 200, body: { cameras: [], note: 'Cameras cover Southern California only.' } };
+  w = Math.max(w, CA_BOX[0]); s = Math.max(s, CA_BOX[1]); e = Math.min(e, CA_BOX[2]); n = Math.min(n, CA_BOX[3]);
+  if (w >= e || s >= n) return { status: 200, body: { cameras: [], note: 'Cameras cover California only.' } };
   if ((e - w) * (n - s) > 6) return { status: 200, body: { cameras: [], note: 'Zoom in to see cameras.' } };
-  const key = [w, s, e, n].map((x) => x.toFixed(2)).join(',');
-  const body = await cached('cam:' + key, 10 * 60e3, async () => {
-    const url = 'https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/CCTV/FeatureServer/0/query?where=' + encodeURIComponent("inService='True'") +
-      `&geometry=${key}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects` +
-      '&outFields=OBJECTID,locationName,nearbyPlace,route,direction,county,district,latitude,longitude,currentImageURL,streamingVideoURL,currentImageUpdateFrequency&resultRecordCount=400&f=json';
-    const j = await fetchJSON(url, { timeoutMs: 15000 });
-    const cams = (j.features || []).map((f) => {
-      const a = f.attributes || {};
-      return {
-        id: 'caltrans-' + a.OBJECTID, name: a.locationName, place: a.nearbyPlace, route: a.route, dir: a.direction,
-        county: a.county, district: a.district, lat: num(a.latitude ?? (f.geometry || {}).y), lon: num(a.longitude ?? (f.geometry || {}).x),
-        image: httpsCam(a.currentImageURL), stream: httpsCam(a.streamingVideoURL) || null, refreshMin: num(a.currentImageUpdateFrequency),
-      };
-    }).filter((c) => c.lat !== null && c.image);
-    return { cameras: cams, operator: 'Caltrans', terms: 'Public Caltrans CCTV; credit Caltrans', more: !!j.exceededTransferLimit };
-  });
-  return { status: 200, body };
+  return { status: 200, body: await camerasInBox(w, s, e, n) };
+}
+async function nearCameras(nearParam, kmParam) {
+  const [lat, lon] = String(nearParam || '').split(',').map(Number);
+  if (!isFinite(lat) || !isFinite(lon)) return { status: 400, body: { error: 'near=lat,lon required' } };
+  const km = Math.max(1, Math.min(25, kmParam || 8));
+  if (!inBox(lat, lon, CA_BOX)) return { status: 200, body: { cameras: [], note: 'Cameras cover California only.' } };
+  const dLat = km / 111, dLon = km / (111 * Math.cos(lat * Math.PI / 180));
+  const r = await camerasInBox(lon - dLon, lat - dLat, lon + dLon, lat + dLat);
+  const cams = r.cameras
+    .map((c) => ({ ...c, km: Math.round(haversineKm(lat, lon, c.lat, c.lon) * 10) / 10 }))
+    .filter((c) => c.km <= km).sort((a, b) => a.km - b.km).slice(0, 6);
+  return { status: 200, body: { cameras: cams, radiusKm: km, operator: 'Caltrans', terms: r.terms } };
 }
 
 // ── Region dossier ─────────────────────────────────────────────────────────
@@ -204,7 +241,9 @@ async function handle(request, env) {
       const stale = h.last_success ? now - new Date(h.last_success) > f.everyMin * 60e3 * 4 + 5 * 60e3 : true;
       // 429 = the source is rate-limiting Cloudflare's shared addresses: not a fault here, retried with backoff.
       const limited = h.ok === 0 && /\b429\b/.test(h.last_error || '');
-      return { id: f.id, label: f.label, everyMin: f.everyMin, ok: h.ok === 1 && !stale, stale, limited, lastAttempt: h.last_attempt || null, lastSuccess: h.last_success || null, lastError: h.last_error || '', items: h.items ?? null, blocked: h.blocked ?? 0, terms: TERMS[f.id] || '' };
+      const off = !!(f.needs && !env[f.needs]);
+      if (off) return { id: f.id, label: f.label, everyMin: f.everyMin, ok: false, off: true, stale: false, limited: false, lastAttempt: null, lastSuccess: null, lastError: '', items: null, blocked: 0, terms: 'Off: add a free aisstream.io key as the Worker secret ' + f.needs };
+      return { id: f.id, label: f.label, everyMin: f.everyMin, ok: h.ok === 1 && !stale, stale, limited, off: false, lastAttempt: h.last_attempt || null, lastSuccess: h.last_success || null, lastError: h.last_error || '', items: h.items ?? null, blocked: h.blocked ?? 0, terms: TERMS[f.id] || '' };
     });
     return json({ version: VERSION, feeds, denylistPatterns: DENYLIST_SIZE, blockedLastRun: feeds.reduce((s, f) => s + (f.blocked || 0), 0), snapshotBuiltAt: snap ? snap.builtAt : null });
   }
@@ -252,8 +291,18 @@ async function handle(request, env) {
     return json({ hours, count: items.length, items, note: 'Held back from all automated outputs. Shown only on this page.' });
   }
 
+  if (path === '/v1/ships') {
+    if (!env.AISSTREAM_KEY) return json({ off: true, ships: [], note: 'Ship tracking is off until an aisstream.io key is added.' });
+    const snap = await snapshot(env, 'ships');
+    return json({ off: false, builtAt: snap ? snap.builtAt : null, ships: snap ? snap.data.ships : [], source: 'aisstream.io', note: snap ? '' : 'No ships yet. The first listen runs within 5 minutes.' });
+  }
+
   if (path === '/v1/cameras') {
-    try { const r = await cameras(url.searchParams.get('bbox')); return json(r.body, r.status); }
+    const near = url.searchParams.get('near');
+    try {
+      const r = near ? await nearCameras(near, num(url.searchParams.get('km'))) : await cameras(url.searchParams.get('bbox'));
+      return json(r.body, r.status);
+    }
     catch (e) { return json({ cameras: [], error: 'Caltrans unavailable: ' + e.message }, 502); }
   }
 
@@ -262,7 +311,7 @@ async function handle(request, env) {
     return json(r.body, r.status);
   }
 
-  if (path === '/' || path === '/v1') return json({ service: 'ocs-global-intel', version: VERSION, routes: ['/v1/health', '/v1/presets', '/v1/items', '/v1/top', '/v1/brief', '/v1/cameras', '/v1/dossier', '/v1/held'] });
+  if (path === '/' || path === '/v1') return json({ service: 'ocs-global-intel', version: VERSION, routes: ['/v1/health', '/v1/presets', '/v1/items', '/v1/top', '/v1/brief', '/v1/cameras', '/v1/ships', '/v1/dossier', '/v1/held'] });
   return json({ error: 'not found' }, 404);
 }
 

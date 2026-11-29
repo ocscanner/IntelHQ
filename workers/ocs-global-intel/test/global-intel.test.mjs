@@ -63,6 +63,12 @@ globalThis.fetch = async (input) => {
   if (url.includes('aljazeera.com')) return T(rss([rssItem('Israel, Lebanon agree to extend ceasefire talks, officials say', 'https://www.aljazeera.com/news/1', 50)]));
   if (url.includes('channelnewsasia') || url.includes('theguardian') || url.includes('npr.org') || url.includes('timesofisrael')) return T(rss([]));
   if (url.includes('caltrans-gis.dot.ca.gov')) return J({ features: [{ attributes: { OBJECTID: 1552, locationName: 'I-605 : (502) Spring St', nearbyPlace: 'Long Beach', route: 'I-605', direction: 'North', county: 'Los Angeles', district: 7, latitude: 33.81063, longitude: -118.08115, currentImageURL: 'http://cwwp2.dot.ca.gov/data/d7/cctv/image/i605springst/i605springst.jpg', streamingVideoURL: 'https://wzmedia.dot.ca.gov/D7/N605_Spring.stream/playlist.m3u8', currentImageUpdateFrequency: 2 } }] });
+  if (url.includes('known_exploited_vulnerabilities.json')) return J({ catalogVersion: '2026.11.28', vulnerabilities: [
+    { cveID: 'CVE-2026-41234', vendorProject: 'Fortinet', product: 'FortiOS', vulnerabilityName: 'Heap Overflow', dateAdded: '2026-11-28', shortDescription: 'A heap overflow lets a remote attacker run code.', dueDate: '2026-12-19', knownRansomwareCampaignUse: 'Known' },
+    { cveID: 'CVE-2026-40001', vendorProject: 'Microsoft', product: 'Windows', vulnerabilityName: 'Privilege Escalation', dateAdded: '2026-11-27', shortDescription: 'Local privilege escalation.', dueDate: '2026-12-18', knownRansomwareCampaignUse: 'Unknown' },
+    { cveID: 'CVE-2019-0001', vendorProject: 'Old', product: 'Thing', vulnerabilityName: 'Old bug', dateAdded: '2022-01-10', shortDescription: 'Old.', knownRansomwareCampaignUse: 'Unknown' },
+    { cveID: 'not-a-cve', vendorProject: 'Bad', product: 'Row', dateAdded: '2026-11-28' },
+  ] });
   if (url.includes('list=geosearch')) return J({ query: { geosearch: [{ title: 'Yorba Linda, California', dist: 2300 }] } });
   if (url.includes('rest_v1/page/summary')) return J({ title: 'Yorba Linda, California', description: 'City in Orange County', extract: 'Yorba Linda is a city in Orange County.', content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Yorba_Linda,_California' } } });
   return new Response('not faked: ' + url, { status: 404 });
@@ -78,12 +84,18 @@ const get = async (path, headers = {}) => {
 
 test('collection runs every feed and records health', async () => {
   const report = await mod.collect(env, NOW, { force: true });
-  assert.equal(report.length, 10);
+  // 11 keyless feeds run; ship tracking (AIS) is skipped until its key is set.
+  assert.equal(report.length, 11);
+  assert.ok(!report.some((r) => r.feed === 'ais'));
   assert.ok(report.every((r) => r.ok), JSON.stringify(report.filter((r) => !r.ok)));
   const h = await get('/v1/health');
   assert.equal(h.status, 200);
-  assert.equal(h.body.feeds.length, 10);
+  assert.equal(h.body.feeds.length, 12);
   assert.ok(h.body.feeds.every((f) => f.terms));
+  const ais = h.body.feeds.find((f) => f.id === 'ais');
+  assert.equal(ais.off, true);
+  assert.equal(ais.ok, false);
+  assert.match(ais.terms, /AISSTREAM_KEY/);
 });
 
 test('public internet requests are refused', async () => {
@@ -175,7 +187,7 @@ test('template brief has no AI and a Copy for Claude prompt', async () => {
   assert.ok(!calls.some((u) => u.includes('anthropic.com')), 'no AI calls');
 });
 
-test('cameras: SoCal only, https images, clamped box', async () => {
+test('cameras: California only, https images, clamped box', async () => {
   const ok = await get('/v1/cameras?bbox=-118.3,33.6,-117.6,34.0');
   assert.equal(ok.body.cameras.length, 1);
   assert.match(ok.body.cameras[0].image, /^https:\/\/cwwp2/);
@@ -266,4 +278,88 @@ test('a source answering 429 is marked rate-limited and retried later, not every
   h = (await get('/v1/health')).body.feeds.find((f) => f.id === 'eonet');
   assert.equal(h.ok, true);
   assert.equal(h.limited, false);
+});
+
+
+// ── Added Nov 29: CISA KEV, ships (AIS), statewide cameras ──
+test('CISA KEV: last 14 days only, ransomware raises severity, in the US list, never in the digest', async () => {
+  const { _parse } = await import('../src/feeds.js');
+  const items = _parse.kevItems({ vulnerabilities: [
+    { cveID: 'CVE-2026-41234', vendorProject: 'Fortinet', product: 'FortiOS', dateAdded: '2026-11-28', knownRansomwareCampaignUse: 'Known' },
+    { cveID: 'CVE-2019-0001', vendorProject: 'Old', product: 'Thing', dateAdded: '2022-01-10' },
+    { cveID: 'bad', dateAdded: '2026-11-28' },
+  ] }, NOW);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].severity, 2);
+  assert.equal(items[0].official, true);
+  assert.equal(items[0].sourceUrl, 'https://nvd.nist.gov/vuln/detail/CVE-2026-41234');
+  const us = await get('/v1/items?preset=us');
+  const cyber = us.body.clusters.filter((c) => c.kind === 'cyber');
+  assert.equal(cyber.length, 2);
+  const socal = await get('/v1/items?preset=socal');
+  assert.ok(!socal.body.clusters.some((c) => c.kind === 'cyber'));
+  const top = await get('/v1/top?n=15');
+  assert.ok(!top.body.items.some((i) => i.kind === 'cyber'));
+});
+
+test('ships: off without a key; messages merge, stale vessels drop, nothing becomes an item', async () => {
+  const ships = await import('../src/ships.js');
+  const off = await get('/v1/ships');
+  assert.equal(off.body.off, true);
+  assert.deepEqual(off.body.ships, []);
+
+  const keyed = { DB: env.DB, AISSTREAM_KEY: 'test-key' };
+  const pos = (mmsi, lat, lon, name) => ({ MessageType: 'PositionReport', MetaData: { MMSI: mmsi, ShipName: name + '@@@', latitude: lat, longitude: lon }, Message: { PositionReport: { Sog: 12.3, Cog: 270, TrueHeading: 511, NavigationalStatus: 0 } } });
+  const stat = (mmsi, type, dest) => ({ MessageType: 'ShipStaticData', MetaData: { MMSI: mmsi, ShipName: '' }, Message: { ShipStaticData: { Type: type, Destination: dest, Dimension: { A: 200, B: 66 } } } });
+  let sentKey = null;
+  const fakeListen = (msgs) => async (key, ms, on) => { sentKey = key; msgs.forEach(on); return msgs.length; };
+
+  const r1 = await ships.collectShips(keyed, NOW, { listenFn: fakeListen([pos(366999001, 33.74, -118.21, 'EVER GIVEN'), stat(366999001, 71, 'LONG BEACH'), pos(12345, 33.7, -118.2, 'BAD MMSI')]) });
+  assert.equal(sentKey, 'test-key');
+  assert.equal(r1.count, 1);
+  const later = NOW + 40 * 60e3;   // 40 minutes on: the first ship has gone quiet
+  const r2 = await ships.collectShips(keyed, later, { listenFn: fakeListen([pos(367000002, 33.6, -118.0, 'PACIFIC TUG')]) });
+  assert.equal(r2.count, 1);
+  const on = await mod.default.fetch(new Request('https://x/v1/ships'), keyed, {});
+  const body = await on.json();
+  assert.equal(body.off, false);
+  assert.equal(body.ships.length, 1);
+  assert.equal(body.ships[0].name, 'PACIFIC TUG');
+  assert.equal(body.ships[0].heading, null);   // 511 = not available
+
+  const one = new Map();
+  ships.applyAisMessage(one, pos(366999001, 33.74, -118.21, 'EVER GIVEN'), new Date(NOW).toISOString());
+  ships.applyAisMessage(one, stat(366999001, 71, 'LONG BEACH@@'), new Date(NOW).toISOString());
+  const v = one.get('366999001');
+  assert.equal(v.name, 'EVER GIVEN');
+  assert.equal(v.cat, 'cargo');
+  assert.equal(v.dest, 'LONG BEACH');
+  assert.equal(v.len, 266);
+  assert.equal(ships.shipCategory(35), 'government');
+  assert.equal(ships.shipCategory(84), 'tanker');
+
+  // Ship positions never enter the item store.
+  const n = env.DB.raw.prepare("SELECT COUNT(*) AS n FROM items WHERE id LIKE '%3669%'").get().n;
+  assert.equal(n, 0);
+});
+
+test('cameras: statewide box, HLS-only streams, nearest cameras to a point', async () => {
+  assert.equal(mod.hlsStream('rtsp://10.1.1.1/live'), null);
+  assert.equal(mod.hlsStream(' https://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8 '), 'https://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8');
+  assert.equal(mod.hlsStream('http://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8'), 'https://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8');
+  assert.equal(mod.mapCamera({ attributes: { OBJECTID: 9, latitude: 34, longitude: -118, inService: 'False', currentImageURL: 'https://cwwp2.dot.ca.gov/a.jpg', streamingVideoURL: 'https://wzmedia.dot.ca.gov/x/playlist.m3u8' } }).stream, null);
+  const bay = await get('/v1/cameras?bbox=-122.6,37.5,-122.2,37.9');   // San Francisco: now covered
+  assert.equal(bay.status, 200);
+  assert.ok(bay.body.cameras.length >= 1);
+  const nv = await get('/v1/cameras?bbox=-119.9,39.4,-119.7,39.6');    // Reno sits just outside the box edge
+  assert.ok(nv.status === 200);
+  const near = await get('/v1/cameras?near=33.81,-118.08&km=5');
+  assert.equal(near.status, 200);
+  assert.equal(near.body.cameras.length, 1);
+  assert.equal(near.body.cameras[0].stream, 'https://wzmedia.dot.ca.gov/D7/N605_Spring.stream/playlist.m3u8');
+  assert.ok(near.body.cameras[0].km < 1);
+  const far = await get('/v1/cameras?near=40.7,-74.0');
+  assert.deepEqual(far.body.cameras, []);
+  const bad = await get('/v1/cameras?near=abc');
+  assert.equal(bad.status, 400);
 });
