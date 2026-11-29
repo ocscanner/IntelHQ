@@ -98,7 +98,7 @@
         </div>
         <div class="gi-list" id="gi-list" aria-live="polite"></div>
       </div>
-      <div class="gi-foot">Sources: USGS, NWS, GDACS (EC JRC), NASA EONET, NIFC, NOAA SWPC, GDELT and publisher RSS (headlines and links), Caltrans, Wikipedia (CC BY-SA). Nothing here is published automatically: items go to the Discovery Inbox as Unverified until you check them.</div>
+      <div class="gi-foot">Sources: USGS, NWS, GDACS (EC JRC), NASA EONET, NIFC, NOAA SWPC, GDELT and publisher RSS (headlines and links), Caltrans, Wikipedia (CC BY-SA). Nothing here is published automatically: items go to the Discovery Inbox as Unverified until you check them. Protective-operations items are held out of this page and listed only under Intel → Held: Protective Ops.</div>
       <div class="gi-drawer" id="gi-drawer" hidden>
         <div class="gi-drawer-card" role="dialog" aria-modal="true" aria-labelledby="gi-drawer-title">
           <div class="gi-drawer-head"><h3 id="gi-drawer-title"></h3><button type="button" class="gi-btn" data-gi="close" aria-label="Close">✕</button></div>
@@ -362,7 +362,7 @@
     if (!h) { openDrawer('Feeds', '<div class="gi-empty">No health data yet.</div>'); return; }
     const rows = (h.feeds || []).map((f) => `<tr><td><span class="gi-dot ${f.ok ? 'ok' : 'bad'}"></span>${esc(f.label)}</td><td>${f.lastSuccess ? esc(ago(f.lastSuccess)) : 'never'}</td><td>${f.items ?? '–'}</td><td class="gi-meta">${esc(f.ok ? f.terms : (f.lastError || 'stale'))}</td></tr>`).join('');
     openDrawer('Feeds', `<table class="gi-table"><thead><tr><th>Feed</th><th>Last update</th><th>Items</th><th>Terms / error</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="gi-hint">Protective-operations filter: ${esc(h.denylistPatterns)} patterns. Items it held back in the latest runs: ${esc(h.blockedLastRun)} (counted only, never shown).</p>`);
+      <p class="gi-hint">Protective-operations filter: ${esc(h.denylistPatterns)} rules. Items it held back in the latest runs: ${esc(h.blockedLastRun)}. They never appear here, in briefs, the digest or Discovery; read them on the <a href="#heldops" data-gi="open-held">Held: Protective Ops</a> page.</p>`);
   }
 
   async function copy(text, btn, label) {
@@ -383,6 +383,12 @@
     else if (act === 'brief') showBrief();
     else if (act === 'health') showHealth();
     else if (act === 'close') closeDrawer();
+    else if (act === 'open-held') {
+      ev.preventDefault();
+      closeDrawer();
+      if (typeof window.ocsGo === 'function') window.ocsGo('heldops');
+      else if (typeof activateTab === 'function') activateTab('heldops'); // eslint-disable-line no-undef
+    }
     else if (act === 'dossier') showDossier(id);
     else if (act === 'verify') {
       if (S.verified.has(id)) S.verified.delete(id); else S.verified.add(id);
@@ -413,6 +419,7 @@
     }
   });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeDrawer(); });
+  window.addEventListener('hashchange', closeDrawer);
   document.addEventListener('visibilitychange', () => { if (visible()) load(); });
 
   // ── Start ─────────────────────────────────────────────────────────────────

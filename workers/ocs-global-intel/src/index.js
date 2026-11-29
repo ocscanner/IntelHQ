@@ -21,14 +21,16 @@
  *   /v1/brief?preset=         template brief + "Copy for Claude" prompt
  *   /v1/cameras?bbox=w,s,e,n  Caltrans cameras inside a box (SoCal only)
  *   /v1/dossier?lat=&lon=     nearest Wikipedia place + recent items within 150 km
+ *   /v1/held?hours=72         items held back by the protective-operations filter, for the
+ *                             owner-only "Held: Protective Ops" page in hq (list only, no locations)
  */
 
 import { FEEDS } from './feeds.js';
 import { PRESETS, presetById, regionsFor, passesPreset } from './presets.js';
-import { isProtectiveOps, DENYLIST_SIZE } from './denylist.js';
+import { isProtectiveOps, matchedRule, DENYLIST_SIZE } from './denylist.js';
 import { clusterItems } from './cluster.js';
 import { buildBrief } from './brief.js';
-import { upsertItems, recentItems, nearbyItems, prune, getHealth, setHealth, putSnapshot, getSnapshot } from './store.js';
+import { upsertItems, recentItems, heldItems, nearbyItems, prune, getHealth, setHealth, putSnapshot, getSnapshot } from './store.js';
 import { fetchJSON, haversineKm, inBox, num, safeUrl, clip } from './util.js';
 
 const VERSION = '1.0.0';
@@ -229,6 +231,22 @@ async function handle(request, env) {
     return json(buildBrief(p, snap ? snap.data.clusters : [], health, new Date(now).toISOString()));
   }
 
+  // Held items: read by hand on hq's own page. Never clustered into presets, never in /v1/top,
+  // briefs or the digest. Locations are left out on purpose: this is a reading list, not a tracker.
+  if (path === '/v1/held') {
+    const hours = Math.max(1, Math.min(168, parseInt(url.searchParams.get('hours') || '72', 10) || 72));
+    const rows = await heldItems(env.DB, new Date(now - hours * H).toISOString());
+    const seen = new Set();
+    const items = [];
+    for (const i of rows) {
+      const key = (i.sourceUrl || i.title).toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({ id: i.id, title: i.title, summary: i.summary || '', source: i.source, url: i.sourceUrl, at: i.at, kind: i.kind, rule: matchedRule(i) || 'Filter', official: i.official });
+    }
+    return json({ hours, count: items.length, items, note: 'Held back from all automated outputs. Shown only on this page.' });
+  }
+
   if (path === '/v1/cameras') {
     try { const r = await cameras(url.searchParams.get('bbox')); return json(r.body, r.status); }
     catch (e) { return json({ cameras: [], error: 'Caltrans unavailable: ' + e.message }, 502); }
@@ -239,7 +257,7 @@ async function handle(request, env) {
     return json(r.body, r.status);
   }
 
-  if (path === '/' || path === '/v1') return json({ service: 'ocs-global-intel', version: VERSION, routes: ['/v1/health', '/v1/presets', '/v1/items', '/v1/top', '/v1/brief', '/v1/cameras', '/v1/dossier'] });
+  if (path === '/' || path === '/v1') return json({ service: 'ocs-global-intel', version: VERSION, routes: ['/v1/health', '/v1/presets', '/v1/items', '/v1/top', '/v1/brief', '/v1/cameras', '/v1/dossier', '/v1/held'] });
   return json({ error: 'not found' }, 404);
 }
 

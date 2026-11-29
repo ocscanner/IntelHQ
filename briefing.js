@@ -61,7 +61,7 @@
     { group: 'ops', label: 'Live Ops', icon: 'signal', items: [
       ['streams', 'Streams'], ['traffic', 'Flights & Traffic'], ['radar', 'Radar'], ['firecams', 'Fire Cams'], ['storm', 'Storm Index'], ['global', 'Global Intelligence']] },
     { group: 'intel', label: 'Intel', icon: 'target', badge: 'nws', items: [
-      ['space', 'Space'], ['military', 'Military'], ['osint', 'OSINT'], ['intel', 'Intel']] },
+      ['space', 'Space'], ['military', 'Military'], ['osint', 'OSINT'], ['intel', 'Intel'], ['heldops', 'Held: Protective Ops']] },
     { group: 'news', label: 'News & Weather', icon: 'paper', items: [
       ['news', 'Live News'], ['weather', 'Weather'], ['liveries', 'Special Liveries']] },
     { key: 'income', label: 'Income', icon: 'dollar' },

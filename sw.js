@@ -14,6 +14,7 @@ const STATIC_ASSETS = [
   './newsroom.js',
   './global-intel.js',
   './global-intel.css',
+  './held-ops.js',
   './manifest.json',
   './assets/oc-scanner-logo.png',
 ];

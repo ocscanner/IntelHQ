@@ -210,3 +210,26 @@ test('feeds only run when due', async () => {
   assert.ok(!ran.some((u) => u.includes('gdacs.org')), 'gdacs ran 1 min ago, waits 10');
   assert.ok(ran.some((u) => u.includes('eonet')) === false, 'eonet waits 30 min');
 });
+
+test('held items: listed only on /v1/held, labelled by rule, no locations, nowhere else', async () => {
+  const { body } = await get('/v1/held?hours=72');
+  const titles = body.items.map((i) => i.title);
+  assert.ok(titles.some((t) => /motorcade/i.test(t)), 'motorcade headline held');
+  assert.ok(titles.some((t) => /Secret Service/i.test(t)), 'Secret Service headline held');
+  const m = body.items.find((i) => /motorcade/i.test(i.title));
+  assert.equal(m.rule, 'Motorcade');
+  assert.ok(body.items.every((i) => !('lat' in i) && !('lon' in i)), 'a reading list, not a tracker');
+  assert.ok(body.items.every((i) => i.url), 'each links to its source');
+  // Still nowhere in the automated outputs.
+  for (const p of ['socal', 'us', 'mideast', 'indopac', 'space']) {
+    const r = await get('/v1/items?preset=' + p);
+    assert.ok(!JSON.stringify(r.body).match(/motorcade|secret service/i), p);
+  }
+  assert.ok(!JSON.stringify((await get('/v1/top?n=15')).body).match(/motorcade|secret service/i));
+  assert.ok(!JSON.stringify((await get('/v1/brief?preset=us')).body).match(/motorcade|secret service/i));
+});
+
+test('held list is also refused from the public internet', async () => {
+  const r = await get('/v1/held', { 'CF-Connecting-IP': '203.0.113.9' });
+  assert.equal(r.status, 403);
+});

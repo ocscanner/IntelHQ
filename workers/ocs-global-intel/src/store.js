@@ -31,6 +31,11 @@ export async function recentItems(db, sinceIso, limit = 4000) {
   return (results || []).map(rowToItem);
 }
 
+export async function heldItems(db, sinceIso, limit = 200) {
+  const { results } = await db.prepare('SELECT * FROM items WHERE blocked = 1 AND at >= ? ORDER BY at DESC LIMIT ?').bind(sinceIso, limit).all();
+  return (results || []).map(rowToItem);
+}
+
 export async function nearbyItems(db, lat, lon, sinceIso) {
   // Rough box first (D1 has no geo index), exact distance in JS.
   const dLat = 1.5, dLon = 1.5 / Math.max(0.2, Math.cos(lat * Math.PI / 180));

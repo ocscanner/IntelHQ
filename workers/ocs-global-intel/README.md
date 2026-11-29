@@ -31,7 +31,8 @@ Not used (licence or method): OpenSky, adsb.fi, OpenSanctions, Liveuamap, DeepSt
 
 `/v1/health` · `/v1/presets` · `/v1/items?preset=socal|us|mideast|indopac|space[&kind=]` ·
 `/v1/top?n=10` (official or corroborated, for the digest) · `/v1/brief?preset=` (template, no AI) ·
-`/v1/cameras?bbox=w,s,e,n` (Caltrans, SoCal only) · `/v1/dossier?lat=&lon=` (Wikipedia + items within 150 km, 72 h)
+`/v1/cameras?bbox=w,s,e,n` (Caltrans, SoCal only) · `/v1/dossier?lat=&lon=` (Wikipedia + items within 150 km, 72 h) ·
+`/v1/held?hours=72` (items the protective-operations filter held back; owner-only reading list)
 
 ## Rules built in
 
@@ -39,7 +40,9 @@ Not used (licence or method): OpenSky, adsb.fi, OpenSanctions, Liveuamap, DeepSt
   `unverified` (one outlet or a GDELT signal). "Verified" exists only in hq, set by you.
 - **Protective-operations filter** (`src/denylist.js`): Secret Service/USSS, protectees, motorcades, VIP movement,
   presidential airlift callsigns and similar. Matches are stored with `blocked = 1`, counted in `/v1/health`, and
-  never appear in any list, brief, digest input or Discovery candidate.
+  never appear in any list, brief, digest input or Discovery candidate. They are listed only by `/v1/held`, which hq
+  shows on its own page (Intel → **Held: Protective Ops**, `held-ops.js`): headlines with source links and the rule that
+  matched, no locations, no map, no send/copy/draft buttons, nothing fed to the Briefing or any AI.
 - **Public digest bar** (`/v1/top`): official with severity ≥ 2, anything official in SoCal, or a story 3+ outlets carry.
 - **NWS times**: `ends` (when the hazard ends), never the message `expires`.
 
