@@ -1,5 +1,6 @@
 # oc-radar-proxy — source of truth for the live Worker (v10, Nov 10, 2026).
-# Deploy: `npx wrangler deploy` from this folder (secrets are kept; values never live in the repo).
+# Deploy: `npx wrangler deploy -c wrangler.toml` from this folder (secrets are kept; values never live in the repo).
+# Always pass -c: without it Wrangler finds the repo root's wrangler.jsonc first and deploys IntelHQ's config.
 
 name = "oc-radar-proxy"
 main = "src/index.js"
@@ -18,3 +19,10 @@ id = "f095fba0832344e8826d8f33f22f212e"
 # Secrets (set with `npx wrangler secret put NAME`):
 #   ANTHROPIC_API_KEY   — required for the digest
 #   SPACEDEVS_KEY       — optional, not set; raises Launch Library limits
+
+# Global Intelligence items for the AI digest (optional; the digest falls back to RSS only without it).
+# Deployed by pasting in the dashboard? Add it there too: Settings → Bindings → Service binding
+#   name GLOBAL_INTEL → Worker ocs-global-intel.
+[[services]]
+binding = "GLOBAL_INTEL"
+service = "ocs-global-intel"

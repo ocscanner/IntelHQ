@@ -1,0 +1,6 @@
+{
+  "name": "ocs-global-intel",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test --no-warnings test/global-intel.test.mjs" }
+}

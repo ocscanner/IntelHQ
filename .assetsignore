@@ -10,3 +10,6 @@ liveries/worker
 workers
 income/test
 test
+hq-worker.js
+worker.js
+package.json

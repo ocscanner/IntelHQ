@@ -676,3 +676,10 @@
   .nr-channel-tabs { grid-template-columns: 1fr 1fr; }
   .nr-correction-box { grid-template-columns: 1fr; }
 }
+
+/* Verification label on Discovery cards from Global Intelligence (global-intel.js) */
+.nr-ver{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 6px;border-radius:4px;border:1px solid currentColor;margin-right:6px;vertical-align:1px}
+.nr-ver-official{color:var(--accent3)}
+.nr-ver-corroborated{color:var(--accent)}
+.nr-ver-unverified{color:var(--warn)}
+.nr-ver-verified{background:var(--accent3);border-color:var(--accent3);color:#04121c}

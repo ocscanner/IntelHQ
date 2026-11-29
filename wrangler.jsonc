@@ -5,9 +5,17 @@
   "observability": {
     "enabled": true
   },
+  // Static files are served as before. hq-worker.js only handles /gi/* (Global Intelligence).
+  "main": "hq-worker.js",
   "assets": {
-    "directory": "."
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/gi/*"]
   },
+  // Global Intelligence (workers/ocs-global-intel). Deploy that Worker before this one.
+  "services": [
+    { "binding": "GLOBAL_INTEL", "service": "ocs-global-intel" }
+  ],
   "compatibility_flags": [
     "nodejs_compat"
   ]

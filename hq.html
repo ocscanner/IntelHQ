@@ -28,9 +28,10 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <!-- Bump ?v= on these six links whenever hq/newsroom/board .js or .css change, so browsers don't run a stale cached copy -->
 <link rel="stylesheet" href="hq.css?v=20261028b">
-<link rel="stylesheet" href="newsroom.css?v=20261028b">
+<link rel="stylesheet" href="newsroom.css?v=20261129a">
 <link rel="stylesheet" href="elections/board.css?v=20261103i">
 <link rel="stylesheet" href="briefing.css?v=20261121a">
+<link rel="stylesheet" href="global-intel.css?v=20261129a">
 </head>
 <body>
 
@@ -97,6 +98,7 @@
       <button class="ngitem" data-p="radar">📡 Radar</button>
       <button class="ngitem" data-p="firecams">🔥 Fire Cams</button>
       <button class="ngitem" data-p="storm">🌀 Storm Index</button>
+      <button class="ngitem" data-p="global">🌐 Global Intelligence</button>
     </div>
   </div>
   <div class="ngroup" data-g="intel">
@@ -141,6 +143,7 @@
   <button class="ntab" data-p="news">📰 Live News <span class="nbadge" id="news-badge" style="display:none">NEW</span></button>
   <button class="ntab" data-p="firecams">🔥 Fire Cams</button>
   <button class="ntab" data-p="storm">🌀 Storm Index</button>
+  <button class="ntab" data-p="global">🌐 Global Intelligence</button>
   <button class="ntab" data-p="weather">⛈ Weather</button>
   <button class="ntab" data-p="liveries">✈ Special Liveries</button>
   <button class="ntab" data-p="elections">🗳 Politics & Elections</button>
@@ -1366,6 +1369,8 @@
 </div>
 
 <!-- ══════════════════ STORM INDEX ══════════════════ -->
+<div id="panel-global" class="panel"></div>
+
 <div id="panel-storm" class="panel">
   <div class="sh"><h2>🌀 Storm Index</h2><span class="ltag">LIVE</span><span style="font-family:var(--fm);font-size:.7rem;color:var(--muted)">Wind stations · NWS alerts · Wildfires · Radar</span><a class="rbtn" href="conditions/" target="_blank" rel="noopener" style="margin-left:auto;text-decoration:none">⤢ Full screen</a></div>
   <iframe id="storm-frame" title="OC Storm Index map" data-src="conditions/?v=2" style="display:block;width:100%;height:calc(100vh - 220px);min-height:560px;border:1px solid var(--border2);border-radius:8px;background:var(--bg2)"></iframe>
@@ -1434,11 +1439,12 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261028b"></script>
+<script src="newsroom.js?v=20261129a"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
-<script src="briefing.js?v=20261121b"></script>
-<script src="hq.js?v=20261120a"></script>
+<script src="briefing.js?v=20261129a"></script>
+<script src="global-intel.js?v=20261129a"></script>
+<script src="hq.js?v=20261129a"></script>
 <script src="elections/paste.js?v=20261103i"></script>
 <script src="elections/netcalls.js?v=20261103i"></script>
 <script src="elections/callgraphic.js?v=20261103i"></script>

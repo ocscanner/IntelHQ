@@ -2,12 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-let claudeCalls = 0, fetched = [];
+let claudeCalls = 0, fetched = [], lastPrompt = '';
 globalThis.fetch = async (url, opts = {}) => {
   url = String(url); fetched.push(url);
   if (url.startsWith('https://api.anthropic.com/')) {
     claudeCalls++;
     const body = JSON.parse(opts.body);
+    lastPrompt = body.messages[0].content;
     assert.ok(!body.messages[0].content.includes('PLANTED'), 'caller headlines must never reach Claude');
     return new Response(JSON.stringify({ content: [{ text: 'Digest from server headlines.' }] }), { status: 200 });
   }
@@ -96,4 +97,35 @@ test('scheduled run refreshes the stored digest', async () => {
   await Promise.all(pending);
   assert.equal(claudeCalls, before + 1);
   assert.ok(JSON.parse(kvStore.get('digest')).timestamp > 0);
+});
+
+test('digest takes up to 10 Global Intelligence items, official or corroborated only, same 30 cap', async () => {
+  const asked = [];
+  env.GLOBAL_INTEL = { fetch: async (req) => {
+    asked.push(new URL(req.url).pathname + new URL(req.url).search);
+    return new Response(JSON.stringify({ items: [
+      { title: 'M 6.4 - 40 km S of Hualien City, Taiwan', sources: ['USGS', 'GDACS'], verification: 'official' },
+      { title: 'Israel and Lebanon agree to extend ceasefire talks', sources: ['BBC World', 'Al Jazeera'], verification: 'corroborated' },
+      { title: 'Single-outlet rumour that should never reach the digest', sources: ['x.com'], verification: 'unverified' },
+    ] }), { status: 200 });
+  } };
+  await worker.scheduled({}, env, ctx);
+  await Promise.all(pending);
+  assert.deepEqual(asked, ['/v1/top?n=10']);
+  assert.match(lastPrompt, /Hualien City, Taiwan \(USGS, GDACS\)/);
+  assert.match(lastPrompt, /ceasefire talks \(BBC World, Al Jazeera, corroborated\)/);
+  assert.ok(!lastPrompt.includes('rumour'), 'unverified items never reach the digest');
+  const lines = lastPrompt.split('\n\n')[1].split('\n');
+  assert.ok(lines.length <= 30, 'still 30 headlines at most');
+  assert.ok(lines.some(l => l.startsWith('Server headline')), 'RSS headlines still fill the rest');
+});
+
+test('digest falls back to RSS only when Global Intelligence fails', async () => {
+  env.GLOBAL_INTEL = { fetch: async () => { throw new Error('down'); } };
+  const before = claudeCalls;
+  await worker.scheduled({}, env, ctx);
+  await Promise.all(pending);
+  assert.equal(claudeCalls, before + 1);
+  assert.ok(!lastPrompt.includes('Hualien'));
+  delete env.GLOBAL_INTEL;
 });

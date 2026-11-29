@@ -1,0 +1,91 @@
+# ocs-global-intel: Global Intelligence (Layer 1)
+
+Collects public, keyless feeds every 5 minutes, groups duplicates, labels each group
+**Official / Corroborated / Unverified**, drops anything matching the protective-operations filter,
+and serves read-only snapshots to IntelHQ. Assessment and decisions: Claude Doc
+https://claude.ai/artifact/DofGpvdDYapUUPzQbLSrqy (project summary `intelhq/osiris-assessment.md`).
+
+- **No secrets, no AI calls, no writes** through the API. $0 extra: runs on the existing Workers Paid plan.
+- **Not public.** No workers.dev address, no route. It's reached only through service bindings:
+  `intelhq` (at `hq.ocscanner.media/gi/*`, behind Cloudflare Access, owner only) and `oc-radar-proxy`
+  (for the AI Intel Digest). A request from the internet (it carries `CF-Connecting-IP`) gets 403.
+
+## Feeds
+
+| Feed | Every | Source | Terms |
+| --- | --- | --- | --- |
+| `usgs-world` | 5 min | USGS M2.5+ past day | Public domain |
+| `usgs-socal` | 5 min | USGS M2+ in the SoCal box, 24 h | Public domain |
+| `nws-socal` | 5 min | NWS active alerts, CA, kept for 9 SoCal counties (SAME codes) | Public domain |
+| `nws-us` | 10 min | NWS Severe/Extreme, warnings only | Public domain |
+| `gdacs` | 10 min | GDACS RSS | EC JRC, attribution |
+| `eonet` | 30 min | NASA EONET open events, 10 days | NASA, citation |
+| `nifc` | 10 min | NIFC WFIGS active wildfires (100+ acres, or any in CA) | Public |
+| `swpc` | 15 min | NOAA K-index and GOES flares (items only at Kp ≥ 5 or M/X flares) | Public domain |
+| `gdelt` | 5 min, one preset per run | GDELT DOC API (US, Middle East, Indo-Pacific, Space queries) | Headlines + links, citation |
+| `rss-world` | 10 min | BBC World, Al Jazeera, Guardian World, NPR World, CNA, Times of Israel | Headlines + links |
+
+Not used (licence or method): OpenSky, adsb.fi, OpenSanctions, Liveuamap, DeepStateMap, Telegram.
+
+## Routes (GET only)
+
+`/v1/health` · `/v1/presets` · `/v1/items?preset=socal|us|mideast|indopac|space[&kind=]` ·
+`/v1/top?n=10` (official or corroborated, for the digest) · `/v1/brief?preset=` (template, no AI) ·
+`/v1/cameras?bbox=w,s,e,n` (Caltrans, SoCal only) · `/v1/dossier?lat=&lon=` (Wikipedia + items within 150 km, 72 h)
+
+## Rules built in
+
+- **Verification** is set here only: `official` (USGS, NWS, GDACS, NASA, NIFC, NOAA), `corroborated` (2+ outlets),
+  `unverified` (one outlet or a GDELT signal). "Verified" exists only in hq, set by you.
+- **Protective-operations filter** (`src/denylist.js`): Secret Service/USSS, protectees, motorcades, VIP movement,
+  presidential airlift callsigns and similar. Matches are stored with `blocked = 1`, counted in `/v1/health`, and
+  never appear in any list, brief, digest input or Discovery candidate.
+- **Public digest bar** (`/v1/top`): official with severity ≥ 2, anything official in SoCal, or a story 3+ outlets carry.
+- **NWS times**: `ends` (when the hazard ends), never the message `expires`.
+
+## Tests
+
+```
+cd workers/ocs-global-intel
+npm test                      # node --test, no dependencies (Node 22.5+ for node:sqlite)
+```
+
+## Deploy (only after Christian says "publish")
+
+Wrangler looks for `.json/.jsonc` config in parent folders **before** a local `.toml`. This folder therefore uses
+`wrangler.jsonc`, so a plain `npx wrangler deploy` here deploys this Worker. (For `oc-radar-proxy` and
+`elections/worker`, always pass `-c wrangler.toml`.)
+
+1. **Database:** `npx wrangler d1 create ocs-global-intel`, then put the printed `database_id` into `wrangler.jsonc`
+   and commit it (an identifier, not a secret).
+2. **Tables:** `npx wrangler d1 migrations apply ocs-global-intel --remote`
+3. **Worker:** `npx wrangler deploy` in this folder. It has no public address; the cron starts at once.
+4. **Check (5–10 min later):** `npx wrangler tail ocs-global-intel` shows `[global-intel] collected …` with each feed `ok`.
+5. **Before merging:** in the dashboard, confirm the `oc-election-wire` build's deploy command passes
+   `-c wrangler.toml` (the root `wrangler.jsonc` now has `main` and a service binding).
+6. **hq:** merge `global-intel` into IntelHQ `main`. Workers Builds redeploys `intelhq` with `hq-worker.js` and the
+   `GLOBAL_INTEL` binding. Step 3 must come first, or that build fails on the missing service.
+7. **Digest:** `oc-radar-proxy` → Settings → Bindings → add Service binding `GLOBAL_INTEL` → `ocs-global-intel`,
+   then paste the new `workers/oc-radar-proxy/src/index.js` into the editor (or `npx wrangler deploy -c wrangler.toml`
+   in that folder). Without the binding the digest keeps working from RSS only.
+8. **Look:** hq.ocscanner.media/hq.html#global (desktop and iPhone), Status tab rows "Global Intelligence" and
+   "Global Intelligence feeds", Briefing timeline, Discovery Inbox (topic Global). Next scheduled digest.
+
+### Rollback, one line each
+
+| What | Undo |
+| --- | --- |
+| hq page and `/gi/*` | `git revert` the merge on IntelHQ `main` (restores assets-only `wrangler.jsonc`) |
+| Digest inputs | Remove the `GLOBAL_INTEL` binding from oc-radar-proxy (digest falls back to RSS), or roll back its version |
+| This Worker | Workers & Pages → ocs-global-intel → Delete (after the two steps above) |
+| Data | `npx wrangler d1 delete ocs-global-intel` (public feed copies only, nothing else stored) |
+
+## Local check
+
+```
+npx wrangler d1 migrations apply ocs-global-intel --local
+npx wrangler dev --var ALLOW_DIRECT:1 --test-scheduled     # then open /__scheduled, then /v1/health
+# hq + this Worker together, from the repo root:
+npx wrangler dev -c wrangler.jsonc -c workers/ocs-global-intel/wrangler.jsonc --var ALLOW_LOCAL_GI:1 \
+  --persist-to workers/ocs-global-intel/.wrangler/state     # open http://localhost:8787/hq.html#global
+```

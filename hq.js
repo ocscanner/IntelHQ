@@ -2848,6 +2848,9 @@ function activateTab(pid){
   if (pid === 'firecams') {
     initFireCams();
   }
+  if (pid === 'global' && typeof window.initGlobalIntel === 'function') {
+    window.initGlobalIntel();   // global-intel.js
+  }
   if (pid === 'storm') {
     const sf = document.getElementById('storm-frame');
     if (sf && !sf.src) sf.src = sf.dataset.src;
@@ -2949,7 +2952,7 @@ function syncGroupNav(pid){
 // Open the tab specified in the URL hash (from portal quick-launch links)
 function openHashTab(){
   const hash = (location.hash || '').replace('#','');
-  const valid = ['briefing','liveries','newsroom','streams','news','traffic','radar','space','military','elections','weather','firecams','storm','osint','intel','status','income'];
+  const valid = ['briefing','liveries','newsroom','streams','news','traffic','radar','space','military','elections','weather','firecams','storm','global','osint','intel','status','income'];
   if (valid.includes(hash)) activateTab(hash);
 }
 window.addEventListener('hashchange', openHashTab);

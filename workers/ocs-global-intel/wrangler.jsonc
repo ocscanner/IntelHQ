@@ -1,0 +1,25 @@
+// ocs-global-intel — Global Intelligence (Layer 1). See README.md in this folder.
+// This folder needs its own wrangler.jsonc: Wrangler looks for .json/.jsonc in parent folders
+// before a local .toml, so a .toml here would deploy IntelHQ's config by mistake.
+// Deploy from this folder: `npx wrangler deploy` (after the D1 steps in the README).
+// No secrets. Reached only through service bindings (intelhq at hq.ocscanner.media/gi/*, oc-radar-proxy).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "ocs-global-intel",
+  "main": "src/index.js",
+  "compatibility_date": "2026-05-30",
+  "workers_dev": false,          // no public address
+  "preview_urls": false,
+  // Collect every 5 minutes (Workers Paid). Each feed keeps its own pace inside src/feeds.js.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ocs-global-intel",
+      "database_id": "REPLACE_WITH_ID_FROM_wrangler_d1_create",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+  // Local testing only: `npx wrangler dev --var ALLOW_DIRECT:1 --test-scheduled`
+}

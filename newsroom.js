@@ -2,7 +2,9 @@
   'use strict';
 
   const STORAGE_KEY = 'intelHQ-newsroom-v1';
-  const TOPICS = ['Orange County', 'Public Safety', 'Weather', 'Aviation', 'Space', 'National Security', 'Politics', 'Markets', 'Other'];
+  const TOPICS = ['Orange County', 'Public Safety', 'Weather', 'Aviation', 'Space', 'National Security', 'Politics', 'Markets', 'Global', 'Other'];
+  // Global Intelligence (global-intel.js) labels each candidate; nothing here upgrades it.
+  const VERIFICATION_LABELS = { official: 'Official source', corroborated: 'Corroborated', unverified: 'Unverified', verified: 'Verified by you' };
   const STATUS_LABELS = {
     inbox: 'Inbox', researching: 'Researching', drafting: 'Drafting',
     review: 'Review', ready: 'Ready', published: 'Published'
@@ -360,10 +362,13 @@
       const scoreBand = cluster.score >= 70 ? 'high' : cluster.score >= 50 ? 'medium' : 'normal';
       const sourceChips = cluster.sources.slice(0, 4).map(source => '<span>' + escapeHTML(source) + '</span>').join('');
       const primaryUrl = item.url && item.url !== '#' ? item.url : '';
+      const ver = cluster.items.map(candidate => candidate.verification).find(value => Object.prototype.hasOwnProperty.call(VERIFICATION_LABELS, value));
+      const verChip = ver ? `<span class="nr-ver nr-ver-${ver}" title="Set by Global Intelligence">${escapeHTML(VERIFICATION_LABELS[ver])}</span>` : '';
+      const region = cluster.items.map(candidate => candidate.region).find(Boolean);
       return `
         <article class="nr-discovery-card${cluster.trackedStory ? ' tracked' : ''}" data-score="${scoreBand}">
           <div class="nr-discovery-head">
-            <div><div class="nr-story-meta">${escapeHTML(cluster.topics.join(' · '))} · ${cluster.items.length} signal${cluster.items.length === 1 ? '' : 's'} · ${escapeHTML(timestamp(item.publishedAt || item.discoveredAt))}</div><h4>${escapeHTML(item.title)}</h4></div>
+            <div><div class="nr-story-meta">${verChip}${escapeHTML(cluster.topics.join(' · '))}${region ? ' · ' + escapeHTML(region) : ''} · ${cluster.items.length} signal${cluster.items.length === 1 ? '' : 's'} · ${escapeHTML(timestamp(item.publishedAt || item.discoveredAt))}</div><h4>${escapeHTML(item.title)}</h4></div>
             <span class="nr-score" title="Discovery priority score">${cluster.score}</span>
           </div>
           <div class="nr-source-chips">${sourceChips}</div>
@@ -1029,6 +1034,12 @@
         publishedAt: isoOrEmpty(item.publishedAt),
         discoveredAt: now
       };
+      // Optional fields from Global Intelligence: kept as plain labels, never trusted as HTML.
+      if (VERIFICATION_LABELS[item.verification]) candidate.verification = item.verification;
+      if (item.region) candidate.region = String(item.region).slice(0, 80);
+      if (item.preset) candidate.preset = String(item.preset).slice(0, 20);
+      if (item.kind) candidate.kind = String(item.kind).slice(0, 20);
+      if (Number.isFinite(+item.sourceCount)) candidate.sourceCount = Math.max(0, Math.min(99, Math.round(+item.sourceCount)));
       if (existing.has(candidateId)) candidate.discoveredAt = existing.get(candidateId).discoveredAt || now;
       existing.set(candidateId, candidate);
     });

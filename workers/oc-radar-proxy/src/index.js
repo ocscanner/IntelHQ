@@ -133,10 +133,33 @@ const DIGEST_FEEDS = [
   'https://justthenews.com/feeds/all-stories',
 ];
 
+// Up to 10 items from Global Intelligence (workers/ocs-global-intel) over the GLOBAL_INTEL service
+// binding: official sources (USGS, NWS, GDACS, NASA, NIFC, NOAA) or stories 2+ outlets carry, with the
+// protective-operations filter already applied there. Optional: with no binding, or if it fails,
+// the digest uses the RSS headlines only, exactly as before.
+async function globalHeadlines(env) {
+  if (!env || !env.GLOBAL_INTEL) return [];
+  try {
+    const r = await env.GLOBAL_INTEL.fetch(new Request('https://ocs-global-intel.internal/v1/top?n=10', {
+      headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000),
+    }));
+    if (!r.ok) return [];
+    const j = await r.json();
+    return (j.items || [])
+      .filter(i => i && i.title && (i.verification === 'official' || i.verification === 'corroborated'))
+      .slice(0, 10)
+      .map(i => `${String(i.title).slice(0, 200)} (${(i.sources || []).slice(0, 2).join(', ')}${i.verification === 'corroborated' ? ', corroborated' : ''})`);
+  } catch (e) {
+    console.log('[digest] Global Intelligence unavailable, RSS only:', e.message);
+    return [];
+  }
+}
+
 // Pull a batch of headlines from the feeds (server-side, no CORS limits).
-async function collectHeadlines() {
-  const titles = [];
-  const seen = new Set();
+// Same 30-headline cap as before: Global Intelligence items first (up to 10), then RSS.
+async function collectHeadlines(env) {
+  const titles = await globalHeadlines(env);
+  const seen = new Set(titles.map(t => t.slice(0, 50)));
   await Promise.allSettled(DIGEST_FEEDS.map(async u => {
     try {
       const resp = await fetch(u, {
@@ -575,7 +598,7 @@ const ROUTES = {
           // Nothing stored anywhere yet: make the first one (once per instance at a time).
           if (!DIGEST_SEEDING) {
             DIGEST_SEEDING = (async () => {
-              const headlines = await collectHeadlines();
+              const headlines = await collectHeadlines(env);
               if (headlines.length >= 3) await generateDigest(headlines, env);
             })().finally(() => { DIGEST_SEEDING = null; });
           }
@@ -623,7 +646,7 @@ const ROUTES = {
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       try {
-        const headlines = await collectHeadlines();
+        const headlines = await collectHeadlines(env);
         if (headlines.length >= 3) {
           await generateDigest(headlines, env);
           console.log(`[cron] Digest regenerated from ${headlines.length} headlines at ${new Date().toISOString()}`);
