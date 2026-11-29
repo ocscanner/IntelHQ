@@ -53,7 +53,20 @@ cd workers/ocs-global-intel
 npm test                      # node --test, no dependencies (Node 22.5+ for node:sqlite)
 ```
 
-## Deploy (only after Christian says "publish")
+## Live (published Nov 29, 2026, ~2:16–2:35 PM PT)
+
+| Piece | Value |
+| --- | --- |
+| D1 | `ocs-global-intel`, id `a6ccbfdd-20e5-48fc-a0a4-3af06baed755`, migration `0001_init.sql` applied (recorded in `d1_migrations`) |
+| Worker | `ocs-global-intel`, modules from `ba61c02`, cron `*/5 * * * *`, workers.dev and preview URLs **off**, binding `DB` |
+| intelhq | `main` `ba61c02` (Workers Builds), `hq-worker.js` + `GLOBAL_INTEL` binding; `/gi/*` answers on hq.ocscanner.media only |
+| oc-radar-proxy | version `20ed1d32` (code = `ba61c02` `src/index.js`, uploaded through the dashboard API), bindings `ANTHROPIC_API_KEY` (kept), `DIGEST_KV`, `GLOBAL_INTEL`; cron unchanged `0 5,16,22 * * *` |
+| First live run | 8 of 10 feeds OK. NASA EONET answered 429 and GDELT 429 then a 20 s timeout: both rate-limit Cloudflare's shared addresses. 429s now back off 4x and show as "limited" |
+
+Deployed from Chrome through the dashboard's own API (no tokens), so the steps below were done by hand; they still
+work with Wrangler.
+
+## Deploy steps (reference)
 
 Wrangler looks for `.json/.jsonc` config in parent folders **before** a local `.toml`. This folder therefore uses
 `wrangler.jsonc`, so a plain `npx wrangler deploy` here deploys this Worker. (For `oc-radar-proxy` and
@@ -81,6 +94,7 @@ Wrangler looks for `.json/.jsonc` config in parent folders **before** a local `.
 | hq page and `/gi/*` | `git revert` the merge on IntelHQ `main` (restores assets-only `wrangler.jsonc`) |
 | Digest inputs | Remove the `GLOBAL_INTEL` binding from oc-radar-proxy (digest falls back to RSS), or roll back its version |
 | This Worker | Workers & Pages → ocs-global-intel → Delete (after the two steps above) |
+| oc-radar-proxy code | Workers & Pages → oc-radar-proxy → Deployments → roll back to the version before `20ed1d32` (identical to `f769ef4`'s `src/index.js`) |
 | Data | `npx wrangler d1 delete ocs-global-intel` (public feed copies only, nothing else stored) |
 
 ## Local check
