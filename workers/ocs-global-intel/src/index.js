@@ -21,7 +21,6 @@
  *   /v1/brief?preset=         template brief + "Copy for Claude" prompt
  *   /v1/cameras?bbox=w,s,e,n  Caltrans cameras inside a box (California)
  *   /v1/cameras?near=lat,lon  the closest Caltrans cameras to a point (default 8 km, max 6)
- *   /v1/ships                 AIS vessel positions, SoCal coast (off until AISSTREAM_KEY is set)
  *   /v1/dossier?lat=&lon=     nearest Wikipedia place + recent items within 150 km
  *   /v1/held?hours=72         items held back by the protective-operations filter, for the
  *                             owner-only "Held: Protective Ops" page in hq (list only, no locations)
@@ -42,7 +41,7 @@ const TERMS = {
   'usgs-world': 'Public domain (USGS)', 'usgs-socal': 'Public domain (USGS)',
   'nws-socal': 'Public domain (NWS)', 'nws-us': 'Public domain (NWS)',
   gdacs: 'GDACS (EC JRC), attribution', eonet: 'NASA open data, citation', nifc: 'Public (NIFC WFIGS)',
-  swpc: 'Public domain (NOAA)', 'cisa-kev': 'Public domain (CISA)', ais: 'aisstream.io, free key; map layer only', gdelt: 'Headlines and links via GDELT, citation', 'rss-world': 'Headlines and links only',
+  swpc: 'Public domain (NOAA)', gdelt: 'Headlines and links via GDELT, citation', 'rss-world': 'Headlines and links only',
 };
 
 function json(data, status = 200, extra = {}) {
@@ -242,7 +241,7 @@ async function handle(request, env) {
       // 429 = the source is rate-limiting Cloudflare's shared addresses: not a fault here, retried with backoff.
       const limited = h.ok === 0 && /\b429\b/.test(h.last_error || '');
       const off = !!(f.needs && !env[f.needs]);
-      if (off) return { id: f.id, label: f.label, everyMin: f.everyMin, ok: false, off: true, stale: false, limited: false, lastAttempt: null, lastSuccess: null, lastError: '', items: null, blocked: 0, terms: 'Off: add a free aisstream.io key as the Worker secret ' + f.needs };
+      if (off) return { id: f.id, label: f.label, everyMin: f.everyMin, ok: false, off: true, stale: false, limited: false, lastAttempt: null, lastSuccess: null, lastError: '', items: null, blocked: 0, terms: 'Off: needs the Worker secret ' + f.needs };
       return { id: f.id, label: f.label, everyMin: f.everyMin, ok: h.ok === 1 && !stale, stale, limited, off: false, lastAttempt: h.last_attempt || null, lastSuccess: h.last_success || null, lastError: h.last_error || '', items: h.items ?? null, blocked: h.blocked ?? 0, terms: TERMS[f.id] || '' };
     });
     return json({ version: VERSION, feeds, denylistPatterns: DENYLIST_SIZE, blockedLastRun: feeds.reduce((s, f) => s + (f.blocked || 0), 0), snapshotBuiltAt: snap ? snap.builtAt : null });
@@ -291,12 +290,6 @@ async function handle(request, env) {
     return json({ hours, count: items.length, items, note: 'Held back from all automated outputs. Shown only on this page.' });
   }
 
-  if (path === '/v1/ships') {
-    if (!env.AISSTREAM_KEY) return json({ off: true, ships: [], note: 'Ship tracking is off until an aisstream.io key is added.' });
-    const snap = await snapshot(env, 'ships');
-    return json({ off: false, builtAt: snap ? snap.builtAt : null, ships: snap ? snap.data.ships : [], source: 'aisstream.io', note: snap ? '' : 'No ships yet. The first listen runs within 5 minutes.' });
-  }
-
   if (path === '/v1/cameras') {
     const near = url.searchParams.get('near');
     try {
@@ -311,7 +304,7 @@ async function handle(request, env) {
     return json(r.body, r.status);
   }
 
-  if (path === '/' || path === '/v1') return json({ service: 'ocs-global-intel', version: VERSION, routes: ['/v1/health', '/v1/presets', '/v1/items', '/v1/top', '/v1/brief', '/v1/cameras', '/v1/ships', '/v1/dossier', '/v1/held'] });
+  if (path === '/' || path === '/v1') return json({ service: 'ocs-global-intel', version: VERSION, routes: ['/v1/health', '/v1/presets', '/v1/items', '/v1/top', '/v1/brief', '/v1/cameras', '/v1/dossier', '/v1/held'] });
   return json({ error: 'not found' }, 404);
 }
 

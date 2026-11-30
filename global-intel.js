@@ -38,7 +38,6 @@
     map: null, itemLayer: null, camLayer: null, camsOn: store.get('ocs-gi-cams', false), camTimer: null,
     markers: new Map(), selected: null, pollTimer: null, loading: false, sent: new Set(store.get('ocs-gi-sent', [])),
     verified: new Set(store.get('ocs-gi-verified', [])), brief: null,
-    shipLayer: null, shipsOn: store.get('ocs-gi-ships', false), shipTimer: null, shipsOff: false,
     wall: store.get('ocs-gi-wall', []), camIndex: new Map(), previewTimer: null,
   };
   const CA_BOX = [-124.5, 32.5, -114.1, 42.05];
@@ -101,13 +100,12 @@
           <div id="gi-map" class="gi-map" aria-label="Map of current items"></div>
           <div class="gi-layers">
             <label class="gi-cams" id="gi-cams-wrap" hidden><input type="checkbox" id="gi-cams"> Caltrans cameras</label>
-            <label class="gi-cams" id="gi-ships-wrap" hidden title="Ships near the Ports of LA and Long Beach and along the coast (AIS)"><input type="checkbox" id="gi-ships"> <span id="gi-ships-label">Ships</span></label>
           </div>
           <div class="gi-mapnote" id="gi-mapnote"></div>
         </div>
         <div class="gi-list" id="gi-list" aria-live="polite"></div>
       </div>
-      <div class="gi-foot">Sources: USGS, NWS, GDACS (EC JRC), NASA EONET, NIFC, NOAA SWPC, GDELT and publisher RSS (headlines and links), CISA, Caltrans (cameras and live video), aisstream.io (ships, when switched on), Wikipedia (CC BY-SA). Video player: hls.js (Apache-2.0). Nothing here is published automatically: items go to the Discovery Inbox as Unverified until you check them. Protective-operations items are held out of this page and listed only under Intel → Held: Protective Ops.</div>
+      <div class="gi-foot">Sources: USGS, NWS, GDACS (EC JRC), NASA EONET, NIFC, NOAA SWPC, GDELT and publisher RSS (headlines and links), Caltrans (cameras and live video), Wikipedia (CC BY-SA). Video player: hls.js (Apache-2.0). Nothing here is published automatically: items go to the Discovery Inbox as Unverified until you check them. Protective-operations items are held out of this page and listed only under Intel → Held: Protective Ops.</div>
       <div class="gi-drawer" id="gi-drawer" hidden>
         <div class="gi-drawer-card" role="dialog" aria-modal="true" aria-labelledby="gi-drawer-title">
           <div class="gi-drawer-head"><h3 id="gi-drawer-title"></h3><button type="button" class="gi-btn" data-gi="close" aria-label="Close">✕</button></div>
@@ -115,7 +113,6 @@
         </div>
       </div>`;
     $('#gi-cams').checked = S.camsOn;
-    $('#gi-ships').checked = S.shipsOn;
     renderWallBtn();
   }
 
@@ -126,10 +123,6 @@
     const cw = $('#gi-cams-wrap');
     const pr = S.presets.find((p) => p.id === S.preset);
     if (cw) cw.hidden = !(pr && pr.cameras);
-    const sw = $('#gi-ships-wrap');
-    if (sw) sw.hidden = S.preset !== 'socal';
-    if (S.preset !== 'socal' && S.shipLayer) S.shipLayer.clearLayers();
-    else if (S.shipsOn) loadShips();
   }
 
   function renderKinds() {
@@ -194,7 +187,6 @@
     L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${base}_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16 }).addTo(S.map);
     S.itemLayer = L.layerGroup().addTo(S.map);
     S.camLayer = L.layerGroup().addTo(S.map);
-    S.shipLayer = L.layerGroup().addTo(S.map);
     S.map.on('moveend', () => { if (S.camsOn) scheduleCams(); });
     fitPreset();
   }
@@ -439,40 +431,6 @@
     } catch (e) { openDrawer('Cameras nearby', `<div class="gi-empty">Could not load cameras (${esc(e.message)}).</div>`); }
   }
 
-  // ── Ships (AIS), SoCal only, off until the owner adds an aisstream.io key ─
-  const SHIP_COLOR = { cargo: '#00b4ff', tanker: '#ff9f1c', passenger: '#b388ff', fishing: '#00ff9d', tug: '#eef4f8', pleasure: '#7a9aaa', government: '#ff3b30', service: '#ffd60a', other: '#7a9aaa' };
-  const SHIP_LABEL = { cargo: 'Cargo', tanker: 'Tanker', passenger: 'Passenger', fishing: 'Fishing', tug: 'Tug or tow', pleasure: 'Pleasure craft', government: 'Military, law enforcement or rescue', service: 'Pilot or port service', other: 'Other' };
-  function shipLabel(off) {
-    const l = $('#gi-ships-label'); const box = $('#gi-ships');
-    if (l) l.textContent = off ? 'Ships (off: needs key)' : 'Ships';
-    if (box) box.disabled = !!off;
-    const w = $('#gi-ships-wrap'); if (w) w.title = off ? 'Ship tracking is off until a free aisstream.io key is added to the Worker (see the Feeds panel).' : 'Ships near the Ports of LA and Long Beach and along the coast (AIS)';
-  }
-  async function loadShips() {
-    clearTimeout(S.shipTimer);
-    if (!S.map || !S.shipLayer) return;
-    if (!S.shipsOn || S.preset !== 'socal') { S.shipLayer.clearLayers(); return; }
-    try {
-      const j = await api('/ships');
-      S.shipsOff = !!j.off; shipLabel(j.off);
-      S.shipLayer.clearLayers();
-      for (const v of j.ships || []) {
-        if (v.lat === undefined || v.lat === null) continue;
-        const col = SHIP_COLOR[v.cat] || SHIP_COLOR.other;
-        const rot = v.heading ?? v.cog ?? 0;
-        const moving = (v.sog || 0) > 0.5;
-        const icon = L.divIcon({ className: 'gi-ship', iconSize: [14, 14], iconAnchor: [7, 7],
-          html: `<span style="--c:${col};transform:rotate(${Math.round(rot)}deg)" class="${moving ? 'mv' : 'st'}"></span>` });
-        const m = L.marker([v.lat, v.lon], { icon, keyboard: false });
-        m.bindTooltip(`<strong>${esc(v.name || 'MMSI ' + v.mmsi)}</strong><br>${esc(SHIP_LABEL[v.cat] || 'Vessel')}${v.len ? ' · ' + esc(v.len) + ' m' : ''}<br>${moving ? esc((v.sog || 0).toFixed(1)) + ' kn' : 'Stopped or at anchor'}${v.dest ? ' · to ' + esc(v.dest) : ''}<br><span class="gi-meta">heard ${esc(ago(v.seen))}</span>`, { direction: 'top' });
-        m.addTo(S.shipLayer);
-      }
-      const note = $('#gi-mapnote');
-      if (note && !j.off) note.textContent = `${(j.ships || []).length} ships heard in the last 30 minutes (AIS via aisstream.io).`;
-    } catch (e) { /* the Feeds panel shows the AIS feed's health */ }
-    S.shipTimer = setTimeout(() => { if (visible()) loadShips(); else S.shipTimer = setTimeout(loadShips, 120e3); }, 120e3);
-  }
-
   // ── Data ──────────────────────────────────────────────────────────────────
   async function load(force) {
     if (S.loading && !force) return;
@@ -501,8 +459,6 @@
     const limited = on.filter((f) => !f.ok && f.limited).length;
     const btn = $('#gi-health');
     if (btn) { btn.textContent = `Feeds ${ok}/${on.length}` + (limited ? ` · ${limited} limited` : ''); btn.classList.toggle('warn', ok + limited < on.length); }
-    const ais = feeds.find((f) => f.id === 'ais');
-    if (ais) shipLabel(ais.off);
     if (typeof markHealth !== 'function') return;
     // One Status row for the whole service, so a bad hour can't flood the Briefing timeline.
     // Per-feed detail is in this page's Feeds panel.
@@ -685,10 +641,6 @@
       S.camsOn = ev.target.checked; store.set('ocs-gi-cams', S.camsOn);
       if (S.camsOn) loadCams(); else { clearInterval(S.previewTimer); if (S.camLayer) S.camLayer.clearLayers(); }
     }
-    if (ev.target && ev.target.id === 'gi-ships') {
-      S.shipsOn = ev.target.checked; store.set('ocs-gi-ships', S.shipsOn);
-      loadShips();
-    }
   });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeDrawer(); });
   window.addEventListener('hashchange', closeDrawer);
@@ -702,7 +654,7 @@
       shell();
       if (!ON_HQ) return;
       renderList();
-      setTimeout(() => { ensureMap(); load(true); if (S.camsOn) scheduleCams(); if (S.shipsOn) loadShips(); }, 60);
+      setTimeout(() => { ensureMap(); load(true); if (S.camsOn) scheduleCams(); }, 60);
       S.pollTimer = setInterval(() => { if (visible()) load(); }, POLL_MS);
     } else if (ON_HQ) {
       if (S.map) setTimeout(() => S.map.invalidateSize(), 120);
