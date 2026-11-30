@@ -7,7 +7,7 @@ workers_dev = true
 enabled = true
 
 # Wakes every 15 minutes, but only calls AeroDataBox at the RUN_PLAN times below.
-# A full check runs in 2 batches 15 minutes apart (free plan: 50 outside calls per wake-up).
+# On the paid Workers plan a full check finishes in one wake-up (see SUBREQUEST_BUDGET).
 # This is 1 of the 5 scheduled triggers a free account allows (the election Worker uses 2).
 [triggers]
 crons = ["*/15 * * * *"]
@@ -19,8 +19,9 @@ ROSTER_URL = "https://raw.githubusercontent.com/ocscanner/IntelHQ/main/liveries/
 RUN_PLAN = "6:today,18:tomorrow"
 # Skip the Southwest nose-decal-only jets (hard to spot, saves about 10 calls per check).
 SKIP_DECALS = "true"
-# AeroDataBox calls per wake-up. Free plan: keep 40 (the limit is 50).
-SUBREQUEST_BUDGET = "40"
+# AeroDataBox calls per wake-up. Paid Workers plan: 150 covers the whole roster in one go.
+# On the free plan this must be 40 or less (the limit there is 50 outside calls).
+SUBREQUEST_BUDGET = "150"
 
 # Secrets — set in the dashboard (Settings → Variables and Secrets) or with:
 #   npx wrangler secret put RAPIDAPI_KEY    (your AeroDataBox key from RapidAPI)

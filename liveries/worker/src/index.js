@@ -116,7 +116,8 @@ export async function processBatch(env) {
   const month = pacificParts(new Date()).date.slice(0, 7);
   if (!board.usage || board.usage.month !== month) board.usage = { month, calls: 0, errors: 0 };
 
-  const budget = Math.max(1, Math.min(48, parseInt(env.SUBREQUEST_BUDGET || '40', 10) || 40));
+  // Free plan: 50 outside calls per wake-up, so keep 40. Paid plan: 1,000+, so one wake-up covers the whole roster.
+  const budget = Math.max(1, Math.min(900, parseInt(env.SUBREQUEST_BUDGET || '40', 10) || 40));
   const gap = env.API_GAP_MS !== undefined ? Number(env.API_GAP_MS) : 1100;
   const end = Math.min(job.i + budget, job.queue.length);
   let processed = 0;

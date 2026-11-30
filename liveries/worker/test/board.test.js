@@ -46,7 +46,7 @@ const board = () => JSON.parse(env.BOARD.m.get('board') || '{}');
 
 beforeEach(() => {
   calls = []; reply = null;
-  env = { BOARD: memoryKV(), RAPIDAPI_KEY: 'k', ADMIN_KEY: 'pw', API_GAP_MS: 0, RUN_PLAN: '0:today,0:tomorrow' };
+  env = { BOARD: memoryKV(), RAPIDAPI_KEY: 'k', ADMIN_KEY: 'pw', API_GAP_MS: 0, SUBREQUEST_BUDGET: '40', RUN_PLAN: '0:today,0:tomorrow' };
 });
 
 test('a full check runs in batches of 40 and skips nose-decal jets', async () => {
@@ -127,6 +127,13 @@ test('routes: /board is public, admin routes need the key', async () => {
   const s = await (await get('/status?key=pw')).json();
   assert.equal(s.tails, 0);
   assert.equal((await get('/board')).headers.get('Access-Control-Allow-Origin'), '*');
+});
+
+test('on the paid plan a whole check finishes in one wake-up', async () => {
+  env.RUN_PLAN = '0:today'; env.SUBREQUEST_BUDGET = '150';
+  await cron();
+  assert.equal(calls.length, checkable);
+  assert.equal(state().job, undefined);
 });
 
 test('run plan parsing', () => {

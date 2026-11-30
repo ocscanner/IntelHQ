@@ -63,14 +63,14 @@ Shows this month's AeroDataBox call count, the last run, whether one is in progr
 |---|---|---|
 | `RUN_PLAN` | `6:today,18:tomorrow` | When to check, in Pacific hours. `18:tomorrow` alone halves the cost. |
 | `SKIP_DECALS` | `true` | Skips the Southwest nose-decal-only jets, which are hard to spot anyway. |
-| `SUBREQUEST_BUDGET` | `40` | AeroDataBox calls per wake-up. The free Workers plan allows 50 outside calls. |
+| `SUBREQUEST_BUDGET` | `150` | AeroDataBox calls per wake-up. 150 finishes a whole check at once on the paid Workers plan. On the free plan, set 40 (its limit is 50) and a check runs in batches 15 minutes apart. |
 | `ROSTER_URL` | raw GitHub copy of `liveries.json` | Where the tail list comes from. |
 
 Change a setting by editing `wrangler.toml` and pushing to `main`. Settings changed in the dashboard get overwritten by the next build.
 
 ## Cost
 
-- **Cloudflare:** free plan. This uses 1 of the account's 5 scheduled triggers (the election Worker uses 2).
+- **Cloudflare:** runs on the paid Workers plan (a few cents of usage a month at most). On the free plan, lower `SUBREQUEST_BUDGET` to 40.
 - **AeroDataBox:** about 71 tails × 2 checks a day ≈ **4,300 calls a month**. Each lookup by registration is a Tier 2 call, which can cost more than 1 unit, so check the unit price on your RapidAPI plan page after testing. Watch `/status` for a few days to see real usage.
 
 ## Tests
