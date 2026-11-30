@@ -213,6 +213,7 @@ td.num{font-family:var(--f-data);text-align:right}
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="../assets/ocs-basemap.js?v=20261129a"></script>
 <script>
 (() => {
 "use strict";
@@ -301,11 +302,13 @@ const isLight = document.documentElement.getAttribute("data-theme") === "light";
 // Esri gray canvas: no API key needed (CARTO now requires one). Labels sit in their own pane above radar and alerts.
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
 const shade = isLight ? "Light" : "Dark";
-L.tileLayer(`${ESRI}World_${shade}_Gray_Base/MapServer/tile/{z}/{y}/{x}`,{
+const esriBase = L.tileLayer(`${ESRI}World_${shade}_Gray_Base/MapServer/tile/{z}/{y}/{x}`,{
   maxZoom:16, attribution:'Basemap &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
 }).addTo(map);
 map.createPane("labels"); map.getPane("labels").style.zIndex = 450; map.getPane("labels").style.pointerEvents = "none";
-L.tileLayer(`${ESRI}World_${shade}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,{maxZoom:16, pane:"labels"}).addTo(map);
+const esriRef = L.tileLayer(`${ESRI}World_${shade}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,{maxZoom:16, pane:"labels"}).addTo(map);
+// Shared Dark Matter basemap (the look OSIRIS uses); names stay above radar. Esri stays if it can't load.
+if (typeof window.ocsBasemap === "function") window.ocsBasemap(map,{theme:isLight?"light":"dark",labelsPane:"labels",replace:[esriBase,esriRef]});
 map.attributionControl.addAttribution('Radar &amp; obs: Iowa Environmental Mesonet, NWS · Alerts: NWS · Fires: NIFC WFIGS');
 
 const layers = {

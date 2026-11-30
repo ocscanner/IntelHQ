@@ -171,7 +171,7 @@ async function camerasInBox(w, s, e, n) {
   return cached('cam:' + key, 10 * 60e3, async () => {
     const url = 'https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/CCTV/FeatureServer/0/query?where=' + encodeURIComponent("inService='True'") +
       `&geometry=${key}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects` +
-      '&outFields=OBJECTID,locationName,nearbyPlace,route,direction,county,district,latitude,longitude,inService,currentImageURL,streamingVideoURL,currentImageUpdateFrequency&orderByFields=OBJECTID&resultRecordCount=1000&f=json';
+      '&outFields=OBJECTID,locationName,nearbyPlace,route,direction,county,district,latitude,longitude,inService,currentImageURL,streamingVideoURL,currentImageUpdateFrequency&orderByFields=OBJECTID&resultRecordCount=2000&f=json';
     const j = await fetchJSON(url, { timeoutMs: 15000 });
     const cams = (j.features || []).map(mapCamera).filter(Boolean);
     return { cameras: cams, operator: 'Caltrans', terms: 'Public Caltrans CCTV; credit Caltrans', more: !!j.exceededTransferLimit };
@@ -183,7 +183,7 @@ async function cameras(bboxParam) {
   let [w, s, e, n] = parts;
   w = Math.max(w, CA_BOX[0]); s = Math.max(s, CA_BOX[1]); e = Math.min(e, CA_BOX[2]); n = Math.min(n, CA_BOX[3]);
   if (w >= e || s >= n) return { status: 200, body: { cameras: [], note: 'Cameras cover California only.' } };
-  if ((e - w) * (n - s) > 6) return { status: 200, body: { cameras: [], note: 'Zoom in to see cameras.' } };
+  if ((e - w) * (n - s) > 60) return { status: 200, body: { cameras: [], note: 'Zoom in to see cameras.' } };
   return { status: 200, body: await camerasInBox(w, s, e, n) };
 }
 async function nearCameras(nearParam, kmParam) {

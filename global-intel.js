@@ -35,7 +35,7 @@
   };
   const S = {
     started: false, preset: store.get('ocs-gi-preset', 'socal'), kind: 'all', presets: null, data: null, health: null,
-    map: null, itemLayer: null, camLayer: null, camsOn: store.get('ocs-gi-cams', false), camTimer: null,
+    map: null, itemLayer: null, camLayer: null, camsOn: store.get('ocs-gi-cams2', true), camTimer: null,
     markers: new Map(), selected: null, pollTimer: null, loading: false, sent: new Set(store.get('ocs-gi-sent', [])),
     verified: new Set(store.get('ocs-gi-verified', [])), brief: null,
     wall: store.get('ocs-gi-wall', []), camIndex: new Map(), previewTimer: null,
@@ -183,8 +183,11 @@
     const light = document.documentElement.getAttribute('data-theme') === 'light';
     const base = light ? 'Light_Gray' : 'Dark_Gray';
     S.map = L.map('gi-map', { worldCopyJump: true, zoomControl: true, attributionControl: true });
-    L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${base}_Base/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, attribution: 'Map: Esri' }).addTo(S.map);
-    L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${base}_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16 }).addTo(S.map);
+    // Esri draws at once; the shared Dark Matter basemap (the look OSIRIS uses) replaces it when ready.
+    const esriBase = L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${base}_Base/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, attribution: 'Map: Esri' }).addTo(S.map);
+    const esriRef = L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${base}_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16 }).addTo(S.map);
+    if (typeof window.ocsBasemap === 'function') window.ocsBasemap(S.map, { theme: light ? 'light' : 'dark', replace: [esriBase, esriRef] });
+    S.camRenderer = L.canvas({ padding: 0.3 });
     S.itemLayer = L.layerGroup().addTo(S.map);
     S.camLayer = L.layerGroup().addTo(S.map);
     S.map.on('moveend', () => { if (S.camsOn) scheduleCams(); });
@@ -247,7 +250,7 @@
       if (note) note.textContent = j.note || `${list.length} Caltrans camera${list.length === 1 ? '' : 's'} in view (green = live video)${j.more ? ', zoom in for more' : ''}.` + (S.map.getZoom() < PREVIEW_ZOOM && list.length ? ' Zoom in closer for picture previews.' : '');
       for (const cam of list) {
         S.camIndex.set(cam.id, cam);
-        const mk = L.circleMarker([cam.lat, cam.lon], { radius: cam.stream ? 5 : 4, color: '#eef4f8', weight: 1, fillColor: cam.stream ? '#00ff9d' : '#00b4ff', fillOpacity: 0.9 });
+        const mk = L.circleMarker([cam.lat, cam.lon], { renderer: S.camRenderer, radius: cam.stream ? 5 : 4, color: '#eef4f8', weight: 1, fillColor: cam.stream ? '#00ff9d' : '#00b4ff', fillOpacity: 0.9 });
         mk.bindTooltip(esc(cam.name) + (cam.stream ? ' · live video' : ' · still'), { direction: 'top' });
         mk.on('click', () => openViewer(cam));
         mk.addTo(S.camLayer);
@@ -638,7 +641,7 @@
   });
   document.addEventListener('change', (ev) => {
     if (ev.target && ev.target.id === 'gi-cams') {
-      S.camsOn = ev.target.checked; store.set('ocs-gi-cams', S.camsOn);
+      S.camsOn = ev.target.checked; store.set('ocs-gi-cams2', S.camsOn);
       if (S.camsOn) loadCams(); else { clearInterval(S.previewTimer); if (S.camLayer) S.camLayer.clearLayers(); }
     }
   });
