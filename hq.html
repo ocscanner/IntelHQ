@@ -27,7 +27,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <!-- Bump ?v= on these six links whenever hq/newsroom/board .js or .css change, so browsers don't run a stale cached copy -->
-<link rel="stylesheet" href="hq.css?v=20261028b">
+<link rel="stylesheet" href="hq.css?v=20261129a">
 <link rel="stylesheet" href="newsroom.css?v=20261129a">
 <link rel="stylesheet" href="elections/board.css?v=20261103i">
 <link rel="stylesheet" href="briefing.css?v=20261121a">
@@ -773,12 +773,13 @@
   <div class="two">
     <div>
       <div class="sh"><h2>✈ Live Flight Radar — SoCal</h2></div>
-      <div class="mapwrap">
-        <iframe src="https://globe.adsbexchange.com/?lat=33.7&lon=-117.8&zoom=9&hideButtons&hideIdent&hideSideBar" loading="lazy" title="ADS-B Exchange SoCal" allowfullscreen></iframe>
+      <div class="mapwrap mapwrap-adsb">
+        <iframe src="https://new.theairtraffic.com/" loading="lazy" title="TheAirTraffic live aircraft map" allow="fullscreen; geolocation" allowfullscreen></iframe>
       </div>
       <div class="pills" style="margin-top:8px">
         <a class="pill" href="https://www.flightradar24.com/" target="_blank">FlightRadar24 →</a>
-        <a class="pill" href="https://www.adsbexchange.com/" target="_blank">ADS-B Exchange →</a>
+        <a class="pill" href="https://globe.adsbexchange.com/?lat=33.7&lon=-117.8&zoom=9" target="_blank" rel="noopener">ADS-B Exchange (SoCal) →</a>
+        <a class="pill" href="https://new.theairtraffic.com/" target="_blank" rel="noopener">TheAirTraffic full screen →</a>
         <a class="pill" href="https://flightaware.com/" target="_blank">FlightAware →</a>
         <a class="pill" href="https://www.liveatc.net/" target="_blank">LiveATC Audio →</a>
       </div>
