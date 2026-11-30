@@ -279,6 +279,8 @@ body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradie
 /* TRAFFIC / FLIGHTS maps */
 .mapwrap{width:100%;height:370px;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#000}
 .mapwrap iframe{width:100%;height:100%;border:0}
+.mapwrap-adsb{height:620px}
+@media (max-width:760px){.mapwrap-adsb{height:75vh}}
 .aprow{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px}
 .apc{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:9px;text-align:center;cursor:pointer;transition:all .2s;text-decoration:none;display:block}
 .apc:hover{border-color:var(--accent)}
