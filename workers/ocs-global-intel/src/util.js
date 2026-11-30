@@ -97,3 +97,20 @@ export function clip(s, n) {
   s = String(s || '').trim();
   return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
 }
+
+// NWS alert ids are api.weather.gov addresses (JSON). Link people to the readable page instead:
+// forecast.weather.gov/showsigwx.php has the full text of the active alerts for a zone.
+// Same rules as alertPage() in IntelHQ's wxcard.js.
+const STATE_FIPS = { '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA', '08': 'CO', '09': 'CT', '10': 'DE', '11': 'DC', '12': 'FL', '13': 'GA', '15': 'HI', '16': 'ID', '17': 'IL', '18': 'IN', '19': 'IA', '20': 'KS', '21': 'KY', '22': 'LA', '23': 'ME', '24': 'MD', '25': 'MA', '26': 'MI', '27': 'MN', '28': 'MS', '29': 'MO', '30': 'MT', '31': 'NE', '32': 'NV', '33': 'NH', '34': 'NJ', '35': 'NM', '36': 'NY', '37': 'NC', '38': 'ND', '39': 'OH', '40': 'OK', '41': 'OR', '42': 'PA', '44': 'RI', '45': 'SC', '46': 'SD', '47': 'TN', '48': 'TX', '49': 'UT', '50': 'VT', '51': 'VA', '53': 'WA', '54': 'WV', '55': 'WI', '56': 'WY', '72': 'PR' };
+export function nwsAlertPage(p, lat, lon) {
+  const gc = (p && p.geocode) || {};
+  const ugc = (gc.UGC || []).map(String);
+  const same = (gc.SAME || []).map((s) => String(s).padStart(6, '0').slice(-6));
+  const sameC = same.includes('006059') ? '006059' : same[0];
+  const ugcC = ugc.find((u) => /^[A-Z]{2}C\d{3}$/.test(u));
+  const county = sameC && STATE_FIPS[sameC.slice(1, 3)] ? STATE_FIPS[sameC.slice(1, 3)] + 'C' + sameC.slice(3) : ugcC;
+  const zone = ugc.find((u) => /^[A-Z]{2}Z\d{3}$/.test(u));
+  if (zone) return `https://forecast.weather.gov/showsigwx.php?warnzone=${zone}${county ? '&warncounty=' + county : ''}`;
+  if (typeof lat === 'number' && typeof lon === 'number') return `https://forecast.weather.gov/MapClick.php?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`;
+  return 'https://www.weather.gov/alerts';
+}

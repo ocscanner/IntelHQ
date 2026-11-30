@@ -225,7 +225,7 @@
 
   // hq.js hands over what it has already fetched.
   window.ocsFeed = function (kind, data) {
-    if (kind === 'nwsAll') B.nwsAll = Array.isArray(data) ? data : [];
+    if (kind === 'nwsAll') { B.nwsAll = Array.isArray(data) ? data : []; if (window.WxCard) window.WxCard.rememberAlerts(B.nwsAll); }
     else if (kind === 'local') B.local = data || [];
     else if (kind === 'ticker') B.ticker = data || [];
     else if (kind === 'launches') B.launches = data || [];
@@ -418,10 +418,10 @@
   // ── Timeline ──────────────────────────────────────────────────────────────
   function buildTimeline() {
     const ev = [];
-    for (const f of ocAlerts()) ev.push({ at: f.properties.sent || f.properties.effective, kind: 'ALERT', tone: isCritAlert(f.properties) ? 'red' : 'amber', text: `${f.properties.event} issued by ${f.properties.senderName || 'NWS'}` });
+    for (const f of ocAlerts()) ev.push({ at: f.properties.sent || f.properties.effective, kind: 'ALERT', tone: isCritAlert(f.properties) ? 'red' : 'amber', text: `${f.properties.event} issued by ${f.properties.senderName || 'NWS'}`, link: window.WxCard ? window.WxCard.alertPage(f.properties, f.geometry) : '' });
     for (const f of B.fires || []) if (f.found) ev.push({ at: f.found, kind: 'FIRE', tone: /orange/i.test(f.county || '') || (f.acres || 0) >= 50 ? 'red' : 'amber', text: `${f.name}${f.county ? ' (' + f.county + ')' : ''} reported${f.acres ? ', ' + fmt(f.acres) + ' acres' : ''}` });
     for (const h of store.get('ocs-briefing-storm', []).slice(0, 5)) ev.push({ at: h.at, kind: 'STORM INDEX', tone: h.status === 'crit' ? 'red' : h.status === 'warn' ? 'amber' : 'green', text: `County status ${h.status === 'crit' ? 'Critical' : h.status === 'warn' ? 'Elevated' : 'back to Normal'}` });
-    for (const g of (B.global || []).slice(0, 6)) if (g.at) ev.push({ at: g.at, kind: 'GLOBAL', tone: g.verification === 'official' ? 'amber' : 'blue', text: `${g.title} (${(g.sources || []).slice(0, 2).join(', ')}${g.verification === 'corroborated' ? ', corroborated' : ''})`, link: g.url });
+    for (const g of (B.global || []).slice(0, 6)) if (g.at) ev.push({ at: g.at, kind: 'GLOBAL', tone: g.verification === 'official' ? 'amber' : 'blue', text: `${g.title} (${(g.sources || []).slice(0, 2).join(', ')}${g.verification === 'corroborated' ? ', corroborated' : ''})`, link: window.WxCard ? window.WxCard.readableUrl(g.url) : g.url });
     for (const it of headlines().slice(0, 8)) if (it.pub) ev.push({ at: it.pub, kind: 'HEADLINE', tone: 'blue', text: `${it.title} (${it.src})`, link: it.link });
     const nr = newsroomState();
     if (nr && Array.isArray(nr.stories)) for (const s of nr.stories) {

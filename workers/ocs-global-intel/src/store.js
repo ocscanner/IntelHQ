@@ -3,7 +3,7 @@
 const COLS = ['id', 'feed', 'kind', 'family', 'title', 'summary', 'lat', 'lon', 'at', 'ends', 'source', 'outlet', 'source_url', 'license', 'official', 'severity', 'magnitude', 'regions', 'blocked', 'fetched_at'];
 const UPSERT = `INSERT INTO items (${COLS.join(',')}) VALUES (${COLS.map(() => '?').join(',')})
   ON CONFLICT(id) DO UPDATE SET title=excluded.title, summary=excluded.summary, lat=excluded.lat, lon=excluded.lon,
-  at=excluded.at, ends=excluded.ends, severity=excluded.severity, magnitude=excluded.magnitude, regions=excluded.regions,
+  at=excluded.at, ends=excluded.ends, source_url=excluded.source_url, severity=excluded.severity, magnitude=excluded.magnitude, regions=excluded.regions,
   blocked=excluded.blocked, fetched_at=excluded.fetched_at`;
 
 export async function upsertItems(db, feed, items, nowIso) {

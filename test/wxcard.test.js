@@ -86,3 +86,21 @@ test('timing uses onset/ends, not the message expiry', () => {
   assert.equal(C.timingText(noEnds, now), 'until Sat, Nov 21, 9:00 PM');
   assert.equal(C.timingText({}, now), '');
 });
+
+// Readable alert links (Briefing "Since you last checked", Global Intelligence, Discovery)
+test('alertPage: zone-based OC alert opens the readable NWS page, not the API', () => {
+  const p = { geocode: { UGC: ['CAZ552', 'CAZ554'], SAME: ['006059', '006065'] } };
+  assert.equal(C.alertPage(p), 'https://forecast.weather.gov/showsigwx.php?warnzone=CAZ552&warncounty=CAC059');
+});
+test('alertPage: county-based warning with a polygon uses the point page; nothing usable → alerts page', () => {
+  const geom = { type: 'Polygon', coordinates: [[[-118, 33.6], [-117.8, 33.6], [-117.8, 33.8], [-118, 33.8]]] };
+  assert.match(C.alertPage({ geocode: { UGC: ['CAC059'] } }, geom), /^https:\/\/forecast\.weather\.gov\/MapClick\.php\?lat=33\.7\d*&lon=-117\.9/);
+  assert.equal(C.alertPage({}), 'https://www.weather.gov/alerts');
+});
+test('readableUrl: rewrites api.weather.gov alert links, leaves others', () => {
+  const id = 'https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.abc.001.1';
+  assert.equal(C.readableUrl(id), 'https://www.weather.gov/alerts');
+  C.rememberAlerts([{ id, properties: { '@id': id, geocode: { UGC: ['CAZ552'], SAME: ['006059'] } } }]);
+  assert.equal(C.readableUrl(id), 'https://forecast.weather.gov/showsigwx.php?warnzone=CAZ552&warncounty=CAC059');
+  assert.equal(C.readableUrl('https://ocregister.com/x'), 'https://ocregister.com/x');
+});

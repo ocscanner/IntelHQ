@@ -460,7 +460,7 @@ async function loadNWS(){
     });
     offerNewsroomDiscovery(feats.map(f=>({
       title:f.properties.event+' — '+(f.properties.areaDesc||'Orange County area'),
-      link:f.id||'https://alerts.weather.gov/',
+      link:window.WxCard?window.WxCard.alertPage(f.properties,f.geometry):'https://www.weather.gov/alerts',
       src:'NWS Alert',
       topic:'Weather',
       pub:f.properties.sent||f.properties.effective||''

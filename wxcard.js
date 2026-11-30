@@ -149,7 +149,46 @@
     return [w, s, e, n];
   }
 
-  const pure = { W, H, alertTiming, timingText, dateClock, HAZARD_COLORS, hazardColor, warningType, textOn, shortAreas, office, alertCaption, fireCaption, stormCaption, fitView, bboxOf, clampBbox, lon2x, lat2y, OC_BBOX };
+  // ── Readable alert pages ──
+  // An alert's id / @id is its api.weather.gov address (JSON for programs), not a page for people.
+  // forecast.weather.gov/showsigwx.php shows the full text of the active alerts for a zone.
+  const ALERTS_PAGE = 'https://www.weather.gov/alerts';
+  const STATE_FIPS = { '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA', '08': 'CO', '09': 'CT', '10': 'DE', '11': 'DC', '12': 'FL', '13': 'GA', '15': 'HI', '16': 'ID', '17': 'IL', '18': 'IN', '19': 'IA', '20': 'KS', '21': 'KY', '22': 'LA', '23': 'ME', '24': 'MD', '25': 'MA', '26': 'MI', '27': 'MN', '28': 'MS', '29': 'MO', '30': 'MT', '31': 'NE', '32': 'NV', '33': 'NH', '34': 'NJ', '35': 'NM', '36': 'NY', '37': 'NC', '38': 'ND', '39': 'OH', '40': 'OK', '41': 'OR', '42': 'PA', '44': 'RI', '45': 'SC', '46': 'SD', '47': 'TN', '48': 'TX', '49': 'UT', '50': 'VT', '51': 'VA', '53': 'WA', '54': 'WV', '55': 'WI', '56': 'WY', '72': 'PR' };
+  function alertPage(p, geom) {
+    p = p || {};
+    const gc = p.geocode || {};
+    const ugc = (gc.UGC || []).map(String);
+    const same = (gc.SAME || []).map((s) => String(s).padStart(6, '0').slice(-6));
+    // Prefer Orange County when the alert covers it.
+    const sameC = same.includes('006059') ? '006059' : same[0];
+    const ugcC = ugc.find((u) => /^[A-Z]{2}C\d{3}$/.test(u));
+    const county = sameC && STATE_FIPS[sameC.slice(1, 3)] ? STATE_FIPS[sameC.slice(1, 3)] + 'C' + sameC.slice(3) : ugcC;
+    const zone = ugc.find((u) => /^[A-Z]{2}Z\d{3}$/.test(u));
+    if (zone) return `https://forecast.weather.gov/showsigwx.php?warnzone=${zone}${county ? '&warncounty=' + county : ''}`;
+    // County-based warnings (no zone): the point forecast page lists them with links to the full text.
+    const ring = geom && geom.coordinates && (geom.type === 'Polygon' ? geom.coordinates[0] : geom.type === 'MultiPolygon' ? geom.coordinates[0][0] : null);
+    if (ring && ring.length) {
+      let x = 0, y = 0; for (const c of ring) { x += c[0]; y += c[1]; }
+      return `https://forecast.weather.gov/MapClick.php?lat=${(y / ring.length).toFixed(4)}&lon=${(x / ring.length).toFixed(4)}`;
+    }
+    return ALERTS_PAGE;
+  }
+  const isApiAlertUrl = (u) => /^https?:\/\/api\.weather\.gov\/alerts\//i.test(String(u || ''));
+  // Alerts seen in this browser, so an api.weather.gov link from another feed can be turned into a page.
+  const known = new Map();
+  function rememberAlerts(features) {
+    for (const f of features || []) {
+      if (!f || !f.properties) continue;
+      const page = alertPage(f.properties, f.geometry);
+      [f.id, f.properties['@id'], f.properties.id].filter(Boolean).forEach((k) => known.set(String(k).replace(/^https?:\/\/api\.weather\.gov\/alerts\//i, ''), page));
+    }
+  }
+  function readableUrl(u) {
+    if (!isApiAlertUrl(u)) return u;
+    return known.get(String(u).replace(/^https?:\/\/api\.weather\.gov\/alerts\//i, '')) || ALERTS_PAGE;
+  }
+
+  const pure = { alertPage, rememberAlerts, readableUrl, isApiAlertUrl, ALERTS_PAGE, W, H, alertTiming, timingText, dateClock, HAZARD_COLORS, hazardColor, warningType, textOn, shortAreas, office, alertCaption, fireCaption, stormCaption, fitView, bboxOf, clampBbox, lon2x, lat2y, OC_BBOX };
 
   // Node (tests) stops here.
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = pure; return; }

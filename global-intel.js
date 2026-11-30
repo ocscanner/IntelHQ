@@ -46,7 +46,9 @@
 
   const $ = (sel, root) => (root || document).querySelector(sel);
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const safeHref = (u) => { try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:' ? x.toString() : ''; } catch (e) { return ''; } };
+  // NWS alert links from the feed point at api.weather.gov (JSON); turn them into the readable page (wxcard.js).
+  const readable = (u) => (window.WxCard && u ? window.WxCard.readableUrl(u) : u);
+  const safeHref = (u) => { u = readable(u); try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:' ? x.toString() : ''; } catch (e) { return ''; } };
   const panel = () => document.getElementById('panel-global');
   const visible = () => { const p = panel(); return !!(p && p.classList.contains('active')) && !document.hidden; };
   function ago(iso) {
@@ -477,7 +479,7 @@
   function toCandidate(c, presetId) {
     const p = (S.presets || []).find((x) => x.id === presetId);
     return {
-      title: c.title, url: c.url || '', source: c.sources.join(', ') || 'Global Intelligence', topic: 'Global',
+      title: c.title, url: readable(c.url) || '', source: c.sources.join(', ') || 'Global Intelligence', topic: 'Global',
       publishedAt: c.lastAt, region: p ? p.label : presetId, preset: presetId, verification: c.verification,
       sourceCount: c.sourceCount, kind: c.kind,
     };
@@ -509,7 +511,7 @@
       if (typeof window.ingestNewsroomCandidates === 'function') {
         const fresh = (j.items || []).filter((i) => !S.sent.has('top:' + i.title));
         if (fresh.length) {
-          window.ingestNewsroomCandidates(fresh.map((i) => ({ title: i.title, url: i.url || '', source: (i.sources || []).join(', '), topic: 'Global', publishedAt: i.at, verification: i.verification, sourceCount: (i.sources || []).length, kind: i.kind, region: regionLabel(i.regions) })));
+          window.ingestNewsroomCandidates(fresh.map((i) => ({ title: i.title, url: readable(i.url) || '', source: (i.sources || []).join(', '), topic: 'Global', publishedAt: i.at, verification: i.verification, sourceCount: (i.sources || []).length, kind: i.kind, region: regionLabel(i.regions) })));
           fresh.forEach((i) => S.sent.add('top:' + i.title));
           store.set('ocs-gi-sent', [...S.sent].slice(-500));
         }

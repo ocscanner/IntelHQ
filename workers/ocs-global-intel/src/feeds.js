@@ -3,7 +3,7 @@
 //     official, severity (0–3), magnitude?, ends?, regions? }
 // Every source here is public and keyless. Terms are noted per feed and repeated in /v1/health.
 
-import { fetchJSON, fetchText, rssItems, rssLink, xmlField, num, iso, gdeltDate, hostOf, safeUrl, clip } from './util.js';
+import { fetchJSON, fetchText, rssItems, rssLink, xmlField, num, iso, gdeltDate, hostOf, safeUrl, clip, nwsAlertPage } from './util.js';
 import { PRESETS } from './presets.js';
 
 const SOCAL = PRESETS.find((p) => p.id === 'socal');
@@ -55,7 +55,7 @@ function alertItems(fc, { socalOnly }) {
       title: `${p.event || 'NWS alert'}: ${clip(p.areaDesc || '', 110)}`,
       summary: clip(p.headline || '', 220),
       lat, lon, at: iso(p.onset || p.effective || p.sent), ends: iso(p.ends || null),
-      source: p.senderName || 'NWS', outlet: 'weather.gov', sourceUrl: safeUrl(p['@id'] || f.id), license: 'Public domain (NWS)',
+      source: p.senderName || 'NWS', outlet: 'weather.gov', sourceUrl: nwsAlertPage(p, lat, lon), license: 'Public domain (NWS)',
       official: true, severity: NWS_SEV[p.severity] ?? 0, regions: inSocal ? ['socal', 'us'] : ['us'],
     });
   }
