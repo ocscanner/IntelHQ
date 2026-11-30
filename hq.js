@@ -537,7 +537,7 @@ async function loadAIDigest() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (typeof data.digest !== 'string' || !data.digest.trim()) throw new Error('No digest returned');
-    const saved = { digest: data.digest, generatedAt: AIOps.iso(data.timestamp), checkedAt };
+    const saved = { digest: data.digest, generatedAt: AIOps.iso(data.timestamp), checkedAt, checkOk: true };
     try { localStorage.setItem('hq-ai-digest', JSON.stringify(saved)); } catch (_) {}
     markHealth('AI Digest (Worker)', true);
     digestEl.textContent = saved.digest;
@@ -552,6 +552,7 @@ function aiDigestQuietFail(digestEl, tsEl, checkedAt) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('hq-ai-digest') || '{}') || {}; } catch (_) {}
   saved.checkedAt = checkedAt;
+  saved.checkOk = false;
   try { localStorage.setItem('hq-ai-digest', JSON.stringify(saved)); } catch (_) {}
   digestEl.textContent = saved.digest || 'Digest unavailable. Try Refresh later.';
   if (tsEl) tsEl.textContent = AIOps.digestLabel(saved) + ' · Check failed; showing saved data';

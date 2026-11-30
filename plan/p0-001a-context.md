@@ -9,7 +9,7 @@ Client-side preview only. No endpoint, MCP transport, credentials, agent activit
   "schemaVersion": "p0-context-1",
   "builtAt": "2026-11-30T00:00:00.000Z",
   "excluded": ["held", "income", "credentials", "newsroom-local"],
-  "digest": {"generatedAt": null, "checkedAt": null},
+  "digest": {"generatedAt": null, "checkedAt": null, "readStatus": "not-checked"},
   "gi": {
     "snapshotRef": {"id": "socal", "builtAt": "2026-11-30T00:00:00.000Z"},
     "checkedAt": null,
@@ -27,3 +27,5 @@ Client-side preview only. No endpoint, MCP transport, credentials, agent activit
 - Context includes no digest text, feed errors, terms, headlines, newsroom-local data, income, credentials, or held items. It is constructed field-by-field rather than serializing application state.
 - Legacy digest `ts` means fetch time, never generation time. Old records display generation time unknown. Worker `timestamp` becomes generatedAt; browser request time becomes checkedAt.
 - Digest fetch remains the legacy POST /ai-digest until P0-001b. It can cause a model call when KV is empty. AI Ops health refresh itself calls only GI health; the existing application digest scheduler remains active.
+
+Digest readStatus derives from persisted checkOk: true = ok, false = failed, absent = not-checked (including legacy caches). A recent checkedAt is an attempt time, never evidence of success. UI GI timestamps are local; context timestamps remain ISO. Feed labels are display-only; context keeps IDs.
