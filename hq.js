@@ -516,64 +516,46 @@ async function loadLocalNews(){
 }
 
 /* ── AI NEWS DIGEST ── */
-async function fetchAIDigest() {
+let aiDigestPending = null;
+function fetchAIDigest() {
+  if (aiDigestPending) return aiDigestPending;
+  aiDigestPending = loadAIDigest().finally(() => { aiDigestPending = null; });
+  return aiDigestPending;
+}
+async function loadAIDigest() {
   const digestEl = document.getElementById('ai-digest-text');
   const tsEl = document.getElementById('digest-timestamp');
   if (!digestEl) return;
-
-  digestEl.innerHTML = '<span style="color:var(--muted);font-style:italic">Generating intelligence digest…</span>';
-
-  // Pull headlines straight from the columns already rendered/loaded
-  const headlines = [];
-  document.querySelectorAll('#col-politics .ttl2, #col-world .ttl2, #col-imm .ttl2').forEach(el => {
-    const t = el.textContent.trim();
-    if (t.length > 8) headlines.push(t);
-  });
-
-  if (headlines.length < 3) {
-    digestEl.innerHTML = '<span style="color:var(--muted)">Waiting for news feeds to finish loading — try refreshing in a moment.</span>';
-    return;
-  }
-
+  digestEl.textContent = 'Checking latest digest…';
+  const checkedAt = new Date().toISOString();
   try {
-    const res = await fetch('https://oc-radar-proxy.ocscannernews.workers.dev/ai-digest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ headlines })
+    const res = await fetch('/ops/digest', {
+      method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(20000)
     });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
-
-    if (data.digest) {
-      markHealth('AI Digest (Worker)', true);
-      digestEl.textContent = data.digest;
-      digestEl.style.fontStyle = 'normal';
-      digestEl.style.color = 'var(--text2)';
-      if (tsEl) tsEl.textContent = 'Updated ' + new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
-      try { localStorage.setItem('hq-ai-digest', JSON.stringify({ digest: data.digest, ts: new Date().toISOString() })); } catch (_) {}
-    } else {
-      console.warn('[AI Digest] service error:', data.error);
-      aiDigestQuietFail(digestEl, tsEl);
-    }
+    if (data.status === 'no-data') throw new Error('No stored digest yet');
+    if (typeof data.digest !== 'string' || !data.digest.trim()) throw new Error('No digest returned');
+    const saved = { digest: data.digest, generatedAt: AIOps.iso(data.timestamp), checkedAt, checkOk: true };
+    try { localStorage.setItem('hq-ai-digest', JSON.stringify(saved)); } catch (_) {}
+    markHealth('AI Digest (Worker)', true);
+    digestEl.textContent = saved.digest;
+    if (tsEl) tsEl.textContent = AIOps.digestLabel(saved);
+    AIOps.setDigest(saved);
   } catch (e) {
-    console.log('[AI Digest] Error:', e.message);
-    aiDigestQuietFail(digestEl, tsEl);
+    markHealth('AI Digest (Worker)', false, e.message);
+    aiDigestQuietFail(digestEl, tsEl, checkedAt);
   }
 }
-
-// Desk view: show the last good digest (with its time) instead of a raw API error.
-// The real error stays in the console for troubleshooting.
-function aiDigestQuietFail(digestEl, tsEl) {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem('hq-ai-digest') || 'null'); } catch (_) {}
-  if (saved && saved.digest) {
-    digestEl.textContent = saved.digest;
-    digestEl.style.fontStyle = 'normal';
-    digestEl.style.color = 'var(--text2)';
-    if (tsEl) tsEl.textContent = 'Last updated ' + new Date(saved.ts).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  } else {
-    digestEl.innerHTML = '<span style="color:var(--muted);font-style:italic">Digest updating. Try ↺ Refresh in a few minutes.</span>';
-    if (tsEl) tsEl.textContent = '';
-  }
+function aiDigestQuietFail(digestEl, tsEl, checkedAt) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('hq-ai-digest') || '{}') || {}; } catch (_) {}
+  saved.checkedAt = checkedAt;
+  saved.checkOk = false;
+  try { localStorage.setItem('hq-ai-digest', JSON.stringify(saved)); } catch (_) {}
+  digestEl.textContent = saved.digest || 'Digest unavailable. Try Refresh later.';
+  if (tsEl) tsEl.textContent = AIOps.digestLabel(saved) + ' · Check failed; showing saved data';
+  AIOps.setDigest(saved);
 }
 
 /* ── NEWS COLUMNS ── */
@@ -2830,6 +2812,7 @@ function activateTab(pid){
   panel.classList.add('active');
   if (typeof syncGroupNav === 'function') syncGroupNav(pid);
   if (typeof window.onTabActivated === 'function') window.onTabActivated(pid); // sidebar + Briefing (briefing.js)
+  if (pid === 'aiops') AIOps.open();
   if (pid === 'newsroom' && typeof initNewsroom === 'function') {
     initNewsroom();
   }
@@ -2913,7 +2896,7 @@ const TAB_GROUP = {
   space:'intel', military:'intel', osint:'intel', intel:'intel',
   news:'news', weather:'news',
   elections:'elections',
-  status:'system',
+  status:'system', aiops:'system',
   income:'business',
 };
 function toggleGroup(g){
@@ -2955,7 +2938,7 @@ function syncGroupNav(pid){
 // Open the tab specified in the URL hash (from portal quick-launch links)
 function openHashTab(){
   const hash = (location.hash || '').replace('#','');
-  const valid = ['briefing','liveries','newsroom','streams','news','traffic','radar','space','military','elections','weather','firecams','storm','global','heldops','osint','intel','status','income'];
+  const valid = ['briefing','liveries','newsroom','streams','news','traffic','radar','space','military','elections','weather','firecams','storm','global','heldops','osint','intel','status','aiops','income'];
   if (valid.includes(hash)) activateTab(hash);
 }
 window.addEventListener('hashchange', openHashTab);
@@ -3068,7 +3051,7 @@ loadWeather();          sched('Weather',        loadWeather,        10*60*1000, 
 loadNWS();              sched('NWS Alerts',     loadNWS,             5*60*1000, false);
 loadLocalNews();        sched('Local News',     loadLocalNews,      10*60*1000, false);
 loadNewsColumns();      sched('News Columns',   loadNewsColumns,    15*60*1000, false);
-setTimeout(fetchAIDigest, 6000); // wait for news columns to populate first
+setTimeout(fetchAIDigest, 6000); // stagger initial network requests
                         sched('AI Digest',      fetchAIDigest,     8*60*60*1000, false);
 loadQuakes();loadFires();loadFEMA();
                         sched('Quakes',         loadQuakes,         10*60*1000, false);

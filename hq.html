@@ -128,6 +128,7 @@
   <div class="ngroup" data-g="system">
     <button class="ngbtn" onclick="toggleGroup('system')">📶 System <span class="ngcaret">▾</span></button>
     <div class="ngmenu" id="ngmenu-system">
+      <button class="ngitem" data-p="aiops">AI Ops</button>
       <button class="ngitem" data-p="status">📶 Status</button>
     </div>
   </div>
@@ -151,6 +152,7 @@
   <button class="ntab" data-p="osint">🔍 OSINT</button>
   <button class="ntab" data-p="intel">🚨 Intel <span class="nbadge" id="alert-badge" style="display:none">!</span></button>
   <button class="ntab" data-p="heldops">🛡 Held: Protective Ops</button>
+  <button class="ntab" data-p="aiops">AI Ops</button>
   <button class="ntab" data-p="status">📶 Status</button>
   <button class="ntab" data-p="income">💵 Income</button>
 </div>
@@ -1399,6 +1401,18 @@
   <iframe id="income-frame" title="Income" data-src="income/?v=1" style="display:block;width:100%;height:calc(100vh - 220px);min-height:620px;border:1px solid var(--border2);border-radius:8px;background:var(--bg2)"></iframe>
 </div>
 
+<div id="panel-aiops" class="panel">
+  <div class="sh"><h2>AI Operations</h2><button class="rbtn" onclick="AIOps.open()">Refresh health</button></div>
+  <p>Health and context preview. Digest checks read the stored edition behind sign-in and never generate a new edition.</p>
+  <h3>AI digest</h3><p id="aiops-digest" aria-live="polite">Not checked</p>
+  <h3>Global Intelligence</h3><p id="aiops-gi-time" aria-live="polite">Not checked</p>
+  <div id="aiops-feeds"></div>
+  <h3>Agents</h3><p>Claude — Not connected</p><p>Codex — Not connected</p>
+  <h3>Context preview</h3><p>Client-side metadata only. Excludes held, income, credentials, and newsroom-local data. Nothing is sent to an agent.</p>
+  <button class="rbtn" onclick="AIOps.preview()">Build context JSON</button>
+  <pre id="aiops-context" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite"></pre>
+</div>
+
 <!-- ══════════════════ STATUS ══════════════════ -->
 <div id="panel-status" class="panel">
   <div class="sh"><h2>📶 System Status</h2><span class="ltag">LIVE</span><span id="status-updated" style="font-family:var(--fm);font-size:.7rem;color:var(--muted);margin-left:6px"></span><button class="rbtn" onclick="renderStatusPanel()">↺ Refresh</button></div>
@@ -1452,11 +1466,12 @@
 <script src="newsroom.js?v=20261129a"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
-<script src="briefing.js?v=20261129a"></script>
+<script src="briefing.js?v=20261130p0b2"></script>
 <script src="assets/ocs-basemap.js?v=20261129a"></script>
 <script src="global-intel.js?v=20261129g"></script>
 <script src="held-ops.js?v=20261129a"></script>
-<script src="hq.js?v=20261129a"></script>
+<script src="ai-ops.js?v=20261130p0b2"></script>
+<script src="hq.js?v=20261130p0b2"></script>
 <script src="elections/paste.js?v=20261103i"></script>
 <script src="elections/netcalls.js?v=20261103i"></script>
 <script src="elections/callgraphic.js?v=20261103i"></script>

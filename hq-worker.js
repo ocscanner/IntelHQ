@@ -13,6 +13,7 @@ const HQ_HOSTS = new Set(['hq.ocscanner.media']);
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/ops/digest') return storedDigest(request, url, env);
     if (url.pathname === '/gi' || url.pathname.startsWith('/gi/')) return globalIntel(request, url, env);
     return env.ASSETS.fetch(request);
   },
@@ -32,4 +33,20 @@ async function globalIntel(request, url, env) {
   } catch (e) {
     return new Response(JSON.stringify({ error: 'Global Intelligence unavailable' }), { status: 502, headers });
   }
+}
+
+// Protected by Cloudflare Access on the canonical hostname. No model or proxy fallback.
+async function storedDigest(request, url, env) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+  const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  if (!HQ_HOSTS.has(url.hostname)) return reply({error: 'HQ only'}, 403);
+  if (request.method !== 'GET') return new Response('{"error":"read only"}', { status: 405, headers: {...headers, Allow: 'GET'} });
+  if (!env.DIGEST_KV) return reply({error: 'Digest store not connected'}, 503);
+  try {
+    const record = await env.DIGEST_KV.get('digest', 'json');
+    if (!record) return reply({status: 'no-data', digest: null, timestamp: null});
+    if (typeof record.text !== 'string' || !record.text.trim()) return reply({error: 'Invalid stored digest'}, 502);
+    const date = record.timestamp ? new Date(record.timestamp) : null;
+    return reply({status: 'ok', digest: record.text, timestamp: date && Number.isFinite(date.getTime()) ? date.toISOString() : null});
+  } catch (_) { return reply({error: 'Digest store unavailable'}, 503); }
 }
