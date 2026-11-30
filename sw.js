@@ -53,6 +53,8 @@ self.addEventListener('fetch', event => {
     'opensky-network.org',
     'oc-radar-proxy.ocscannernews.workers.dev',
     'oc-election-wire.ocscannernews.workers.dev',
+    'livery-board.ocscannernews.workers.dev',
+    'api.planespotters.net',
     'alerts.weather.gov',
     'api.weather.gov',
     'services3.arcgis.com',

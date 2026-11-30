@@ -2,83 +2,74 @@
 
 The flight schedule service behind **News → Special Liveries** in IntelHQ.
 
-At 6 AM Pacific it looks up today's flights for every special-livery tail on AeroDataBox, and at 6 PM it looks up tomorrow's. It saves the results in Cloudflare KV, and the tracker page (`liveries/index.html`) reads them from `GET /board`. Page visitors never call AeroDataBox, so the cost doesn't change with traffic.
+Twice a day it pulls each SoCal airport's arrivals and departures board from AeroDataBox (LAX, SNA, LGB, BUR, ONT, SAN, PSP), picks out flights flown by a plane on the special-livery roster, and saves them in Cloudflare KV. The tracker page (`liveries/index.html`) reads them from `GET /board`. Page visitors never call AeroDataBox, so the cost doesn't change with traffic.
 
-- **Tail list:** `liveries/liveries.json` in this repo, read from GitHub, so updating that file updates what gets checked.
-- **Address:** `https://livery-board.ocscannernews.workers.dev`. If Cloudflare gives it a different one, change `BOARD_URL` near the top of the script in `liveries/index.html`.
+- **Matching:** by tail number, or by transponder code when the board leaves the tail number out.
+- **Cost doesn't depend on the roster.** Adding liveries to `liveries/liveries.json` costs nothing extra.
+- **Tail list:** read from GitHub, so updating `liveries.json` updates what gets matched.
+- **Address:** `https://livery-board.ocscannernews.workers.dev`. If it's different, change `BOARD_URL` near the top of the script in `liveries/index.html`.
 
-## One-time setup (about 15 minutes, all in the browser)
+## When it checks
 
-### 1. Get an AeroDataBox key
-1. Sign in at rapidapi.com and open the **AeroDataBox** API.
-2. Subscribe to a plan. The free **Basic** plan is fine for testing. It won't cover full daily use (see Cost).
-3. Copy your **X-RapidAPI-Key** from the code-snippet panel.
+| Time (Pacific) | Covers | AeroDataBox calls |
+|---|---|---|
+| 6 AM | today | 14 (7 airports × two 12-hour windows) |
+| 6 PM | today and tomorrow | 28 |
 
-### 2. Create the Worker from this repo
-Same setup as `oc-election-wire`, so it rebuilds by itself whenever `main` changes.
+A complete check replaces that day's flights, so a plane swapped off a flight drops off the board. Airlines often assign a specific plane only a day ahead or less, so tomorrow fills in more at the 6 PM check.
 
-1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Import a repository** → pick `ocscanner/IntelHQ`.
-2. Settings:
-   - **Project name:** `livery-board`
-   - **Root directory:** `/liveries/worker`
-   - **Deploy command:** `npx wrangler deploy -c wrangler.toml`
+## Cost
 
-   The `-c` matters. Without it Cloudflare picks up the IntelHQ site's own settings file instead.
-3. **Deploy.** The first build also creates the KV storage and the 15-minute schedule from `wrangler.toml`.
-4. Turn off preview builds: **Settings → Builds → Previews** → turn off "Builds for preview branches". A preview copy has no key or storage, so it would only fail.
+Each call is 2 AeroDataBox units: 42 calls = 84 units a day, **about 2,500 units a month**.
 
-### 3. Add the two secrets
-Worker → **Settings** → **Variables and Secrets** → **Add**, type **Secret**:
+| AeroDataBox plan (RapidAPI) | Units/month | Fits? |
+|---|---|---|
+| Basic (free) | 400 | About 5 days. Good for testing. Requires crediting AeroDataBox (the page footer does). |
+| **Pro, $8/mo** | 5,000 | **Yes**, with room for a midday refresh. |
 
-| Name | Value |
-|---|---|
-| `RAPIDAPI_KEY` | your key from step 1 |
-| `ADMIN_KEY` | any password you make up. It unlocks the test and status links below. |
+Cloudflare: runs on the paid Workers plan at a negligible cost.
 
-### 4. Test with 3 tails
-Open in a browser (replace `YOURPASSWORD`):
+## One-time setup
 
-```
-https://livery-board.ocscannernews.workers.dev/run?key=YOURPASSWORD&limit=3
-```
+1. **AeroDataBox key.** On rapidapi.com, open AeroDataBox → **Pricing** → subscribe (Basic to test, Pro to run). Copy the **X-RapidAPI-Key** from the API's playground.
+2. **Worker.** Cloudflare → **Workers & Pages** → **Create** → **Import a repository** → `ocscanner/IntelHQ`.
+   - Project name: `livery-board`
+   - Root directory: `/liveries/worker`
+   - Deploy command: `npx wrangler deploy -c wrangler.toml`
 
-You should see `"processed": 3`. Open `/board` on the same address to see the saved flights, then load News → Special Liveries in IntelHQ. To check that tomorrow's flights come back, add `&day=tomorrow`.
+   The `-c` matters: without it Wrangler picks up the IntelHQ site's own `wrangler.jsonc` from the repo root. The first build creates the KV storage and the 15-minute schedule. Then turn off preview builds (Settings → Builds), since a preview has no key or storage.
 
-From here it runs on its own. If you test after 6 AM, the first scheduled check happens within 15 minutes.
+   You can also paste `src/index.js` into a Hello World Worker and add the KV binding `BOARD`, the variables from `wrangler.toml`, and a `*/15 * * * *` cron by hand.
+3. **Secrets** (Settings → Variables and Secrets, type Secret): `RAPIDAPI_KEY` (your key) and `ADMIN_KEY` (any password you choose; unlocks the links below).
+4. **Test with one airport** (2 calls), replacing `YOURPASSWORD`:
+
+   ```
+   https://livery-board.ocscannernews.workers.dev/run?key=YOURPASSWORD&airports=SNA
+   ```
+
+   Then run all airports: `/run?key=YOURPASSWORD&day=both`. Open `/board`, then News → Special Liveries.
 
 ## Checking on it
 
-```
-https://livery-board.ocscannernews.workers.dev/status?key=YOURPASSWORD
-```
-
-Shows this month's AeroDataBox call count, the last run, whether one is in progress, and the last error:
+`/status?key=YOURPASSWORD` shows this month's call count, the last run (how many roster flights it matched), which days are fully checked, and the last error:
 
 - **429:** rate limited or out of quota. It retries every 15 minutes and gives up on that check after an hour.
-- **401 / 403:** the key is wrong, or the AeroDataBox subscription lapsed. The run stops.
+- **401 / 403:** wrong key or no AeroDataBox subscription. The run stops.
 
 ## Settings (`wrangler.toml`)
 
 | Name | Default | What it does |
 |---|---|---|
-| `RUN_PLAN` | `6:today,18:tomorrow` | When to check, in Pacific hours. `18:tomorrow` alone halves the cost. |
-| `SKIP_DECALS` | `true` | Skips the Southwest nose-decal-only jets, which are hard to spot anyway. |
-| `SUBREQUEST_BUDGET` | `150` | AeroDataBox calls per wake-up. 150 finishes a whole check at once on the paid Workers plan. On the free plan, set 40 (its limit is 50) and a check runs in batches 15 minutes apart. |
-| `ROSTER_URL` | raw GitHub copy of `liveries.json` | Where the tail list comes from. |
+| `RUN_PLAN` | `6:today,18:both` | When to check (Pacific hour) and which days: `today`, `tomorrow` or `both`. Add `12:today` for a midday refresh (+14 calls a day). |
+| `SUBREQUEST_BUDGET` | `150` | Calls per wake-up. On the free Workers plan set 40; a check then runs in batches 15 minutes apart. |
+| `ROSTER_URL` | raw GitHub `liveries.json` | Where the tail list comes from. |
 
-Change a setting by editing `wrangler.toml` and pushing to `main`. Settings changed in the dashboard get overwritten by the next build.
-
-## Cost
-
-- **Cloudflare:** runs on the paid Workers plan (a few cents of usage a month at most). On the free plan, lower `SUBREQUEST_BUDGET` to 40.
-- **AeroDataBox:** about 71 tails × 2 checks a day ≈ **4,300 calls a month**. Each lookup by registration is a Tier 2 call, which can cost more than 1 unit, so check the unit price on your RapidAPI plan page after testing. Watch `/status` for a few days to see real usage.
+Change settings in `wrangler.toml` and push. Dashboard changes get overwritten by the next build.
 
 ## Tests
 
 ```bash
-cd liveries/worker
-npm install
-npm test
+cd liveries/worker && npm install && npm test
 ```
 
-They run the Worker against a fake AeroDataBox and fake storage: batching, today plus tomorrow, rate limits, a bad key, and the routes.
+They run the Worker against a fake AeroDataBox airport board and fake storage: matching by tail number and transponder code, SoCal-to-SoCal flights saved once, day replacement, batching, test runs, rate limits, a bad key, and the routes.

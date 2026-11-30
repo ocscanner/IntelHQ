@@ -7,20 +7,20 @@ workers_dev = true
 enabled = true
 
 # Wakes every 15 minutes, but only calls AeroDataBox at the RUN_PLAN times below.
-# On the paid Workers plan a full check finishes in one wake-up (see SUBREQUEST_BUDGET).
-# This is 1 of the 5 scheduled triggers a free account allows (the election Worker uses 2).
+# A check pulls each SoCal airport's arrivals/departures board (two 12-hour windows per day)
+# and keeps flights flown by a roster tail. On the paid Workers plan it finishes in one wake-up.
 [triggers]
 crons = ["*/15 * * * *"]
 
 [vars]
 # The tail list. Raw GitHub so it works wherever IntelHQ is hosted.
 ROSTER_URL = "https://raw.githubusercontent.com/ocscanner/IntelHQ/main/liveries/liveries.json"
-# When to check, in Pacific hours: 6 AM looks up today's flights, 6 PM looks up tomorrow's.
-RUN_PLAN = "6:today,18:tomorrow"
-# Skip the Southwest nose-decal-only jets (hard to spot, saves about 10 calls per check).
-SKIP_DECALS = "true"
-# AeroDataBox calls per wake-up. Paid Workers plan: 150 covers the whole roster in one go.
-# On the free plan this must be 40 or less (the limit there is 50 outside calls).
+# When to check, in Pacific hours. 6 AM refreshes today (14 calls); 6 PM refreshes today and
+# tomorrow (28 calls). About 2,500 AeroDataBox units a month, inside the $8 Pro plan's 5,000.
+# Day can be today, tomorrow or both.
+RUN_PLAN = "6:today,18:both"
+# AeroDataBox calls per wake-up. Paid Workers plan: 150 finishes any check in one go.
+# On the free Workers plan this must be 40 or less (the limit there is 50 outside calls).
 SUBREQUEST_BUDGET = "150"
 
 # Secrets — set in the dashboard (Settings → Variables and Secrets) or with:

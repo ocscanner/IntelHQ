@@ -157,7 +157,7 @@ footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padd
   </section>
 
   <footer>
-    <span>Schedules: AeroDataBox, checked twice a day. Airlines often assign a specific plane a day ahead or less, so tomorrow fills in through the evening and planes can still be swapped last minute.</span>
+    <span>Flight data: <a href="https://aerodatabox.com" target="_blank" rel="noopener">AeroDataBox</a> airport boards, checked at 6 AM and 6 PM. Airlines often assign a specific plane a day ahead or less, so tomorrow fills in through the evening and planes can still be swapped last minute.</span>
     <span>Photos: <a href="https://www.planespotters.net" target="_blank" rel="noopener">Planespotters.net</a>, credited to each photographer. Roster updated <span id="rosterDate"></span>.</span>
   </footer>
 </div>
@@ -315,10 +315,11 @@ function moveCard(m){
   return shell(l, inner, m.past ? 'past' : '');
 }
 function rosterCard(l, fl, checked){
+  const when = filter.day === 0 ? 'today' : 'tomorrow';
   let line;
   if (fl?.length) line = `<div class="route">${filter.day === 0 ? 'Today' : 'Tomorrow'}: ${routeChain(fl)}</div>`;
-  else if (fl) line = `<div class="route">No flights found ${filter.day === 0 ? 'today' : 'for tomorrow yet'}</div>`;
-  else line = `<div class="route">${checked ? 'Not checked (nose decal only)' : 'Not checked yet'}</div>`;
+  else if (checked) line = `<div class="route">Not scheduled at a SoCal airport ${when}</div>`;
+  else line = `<div class="route">${filter.day === 0 ? 'Today not checked yet' : 'Tomorrow is checked around 6 PM'}</div>`;
   return shell(l, `<div class="livery">${esc(l.livery)}</div>
     <div class="meta"><span>${esc(l.airline)}</span><span class="reg">${esc(l.reg)}</span><span>${esc(l.type)}</span></div>
     ${line}${tagsHTML(l)}${linksHTML(l)}`);
@@ -348,16 +349,16 @@ function render(){
   if (!shown.length){
     if (!BOARD?.updated){ $('emptyTitle').textContent = 'Flight schedules aren\'t connected yet';
       $('emptyText').textContent = 'Once the livery-board Worker runs its first check, today\'s and tomorrow\'s special-livery flights appear here.'; }
-    else if (filter.day === 1 && !ROSTER.some(l => flightsFor(l.reg, date))){ $('emptyTitle').textContent = 'Tomorrow hasn\'t been checked yet';
+    else if (filter.day === 1 && !BOARD.checked?.[date] && !ROSTER.some(l => flightsFor(l.reg, date))){ $('emptyTitle').textContent = 'Tomorrow hasn\'t been checked yet';
       $('emptyText').textContent = 'Tomorrow\'s flights are looked up each evening around 6 PM, once airlines have assigned most planes.'; }
     else { $('emptyTitle').textContent = `No special liveries scheduled ${filter.apt ? 'at ' + filter.apt : 'in SoCal'} ${filter.day === 0 ? (hiddenPast ? 'for the rest of today' : 'today') : 'tomorrow'}`;
-      $('emptyText').textContent = hiddenPast ? 'Turn on "Show earlier flights" to see the ones that already came through.' : 'Try another airport or clear a filter. The roster below shows where every tail is flying.'; }
+      $('emptyText').textContent = hiddenPast ? 'Turn on "Show earlier flights" to see the ones that already came through.' : 'Try another airport or clear a filter. The full roster is below.'; }
   }
 
   const onBoard = new Set(shown.map(m => m.l.reg));
   const F = ROSTER.filter(l => !onBoard.has(l.reg) && passes(l) && matchesQuery(l, flightsFor(l.reg, date)));
   $('fleetCount').textContent = `${F.length} aircraft`;
-  mount($('fleetGrid'), F.map(l => rosterCard(l, flightsFor(l.reg, date), l.paint === 'Nose decal')).join(''));
+  mount($('fleetGrid'), F.map(l => rosterCard(l, flightsFor(l.reg, date), !!BOARD?.checked?.[date])).join(''));
 }
 
 function buildControls(){

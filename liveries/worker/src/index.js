@@ -1,14 +1,20 @@
 /**
  * OC Scanner — Special Livery flight board (livery-board Worker)
  *
- * On a schedule (6 AM and 6 PM Pacific by default) this looks up every special-livery tail on
- * AeroDataBox and saves the flights to KV. The tracker page (liveries/index.html) reads the
- * saved board from GET /board, so page visitors never use up API calls.
+ * On a schedule, this pulls the arrivals/departures board (FIDS) for each SoCal airport from
+ * AeroDataBox, keeps the flights flown by a tail on our special-livery roster, and saves them to KV.
+ * The tracker page (liveries/index.html) reads the saved board from GET /board, so page visitors
+ * never call AeroDataBox.
+ *
+ * Cost does not depend on roster size: each airport-day is 2 calls (two 12-hour windows), 2 units each.
+ * Default plan, 7 airports: 6 AM refreshes today (14 calls), 6 PM refreshes today and tomorrow (28 calls)
+ * = 42 calls / 84 units a day, about 2,500 units a month (fits AeroDataBox Pro, 5,000).
  *
  * Routes
  *   GET /board                      public: the saved board (cached 5 min)
  *   GET /status?key=ADMIN_KEY       usage this month, last run, last error
- *   GET /run?key=ADMIN_KEY          start a check now (&day=tomorrow, &limit=3 to test a few tails)
+ *   GET /run?key=ADMIN_KEY          check now. &day=today|tomorrow|both (default today),
+ *                                   &airports=SNA,LAX to test with fewer airports
  *
  * Settings: see wrangler.toml. Secrets: RAPIDAPI_KEY, ADMIN_KEY.
  */
@@ -16,6 +22,7 @@
 const API_HOST = 'aerodatabox.p.rapidapi.com';
 const TZ = 'America/Los_Angeles';
 export const SOCAL = ['LAX', 'SNA', 'LGB', 'BUR', 'ONT', 'SAN', 'PSP'];
+const WINDOWS = [['00:00', '11:59'], ['12:00', '23:59']];   // AeroDataBox allows at most 12 hours per call
 const DEFAULT_ROSTER = 'https://raw.githubusercontent.com/ocscanner/IntelHQ/main/liveries/liveries.json';
 
 export default {
@@ -29,7 +36,7 @@ export default {
 
     if (url.pathname === '/board') {
       const board = await env.BOARD.get('board');
-      return json(board ? JSON.parse(board) : { updated: null, aircraft: {} }, 200,
+      return json(board ? JSON.parse(board) : { updated: null, checked: {}, aircraft: {} }, 200,
         { 'Cache-Control': 'public, max-age=300' });
     }
 
@@ -41,18 +48,18 @@ export default {
       const state = await readJSON(env, 'state', {});
       const board = await readJSON(env, 'board', {});
       return json({
-        running: state.job ? { date: state.job.date, done: state.job.i, of: state.job.queue.length } : null,
+        running: state.job ? { dates: state.job.dates, done: state.job.i, of: state.job.queue.length } : null,
         lastRun: state.lastJob || null,
-        updated: board.updated || null, next: board.next || null,
+        updated: board.updated || null, next: board.next || null, checked: board.checked || {},
         usage: board.usage || null, lastError: board.lastError || null,
         tails: Object.keys(board.aircraft || {}).length,
       });
     }
     if (url.pathname === '/run') {
-      const day = url.searchParams.get('day') === 'tomorrow' ? 'tomorrow' : 'today';
-      const limit = parseInt(url.searchParams.get('limit') || '0', 10) || 0;
+      const day = ['today', 'tomorrow', 'both'].includes(url.searchParams.get('day')) ? url.searchParams.get('day') : 'today';
+      const only = (url.searchParams.get('airports') || '').toUpperCase().split(',').filter(a => SOCAL.includes(a));
       try {
-        const started = await startJob(env, day, `manual-${Date.now()}`, limit);
+        const started = await startJob(env, day, `manual-${Date.now()}`, only);
         const result = await processBatch(env);
         return json({ started, ...result });
       } catch (e) {
@@ -72,37 +79,44 @@ export async function tick(env) {
   for (const { hour, day } of runPlan(env)) {
     const slot = `${now.date}-${hour}-${day}`;
     if (now.hour >= hour && !(state.done || []).includes(slot)) {
-      await startJob(env, day, slot, 0);
+      await startJob(env, day, slot, []);
       return processBatch(env);
     }
   }
 }
 
+// "6:today,18:both" → [{hour:6, day:'today'}, {hour:18, day:'both'}]
 export function runPlan(env) {
-  return String(env.RUN_PLAN || '6:today,18:tomorrow').split(',').map(s => {
+  return String(env.RUN_PLAN || '6:today,18:both').split(',').map(s => {
     const [h, d] = s.trim().split(':');
-    return { hour: parseInt(h, 10), day: d === 'tomorrow' ? 'tomorrow' : 'today' };
+    return { hour: parseInt(h, 10), day: ['today', 'tomorrow', 'both'].includes(d) ? d : 'today' };
   }).filter(p => p.hour >= 0 && p.hour < 24);
 }
 
-async function startJob(env, day, slot, limit) {
-  const roster = await loadRoster(env);
-  let queue = roster.map(a => a.reg);
-  if (limit) queue = queue.slice(0, limit);
+async function startJob(env, day, slot, onlyAirports) {
   const today = pacificParts(new Date()).date;
-  const date = day === 'tomorrow' ? addDays(today, 1) : today;
+  const dates = day === 'both' ? [today, addDays(today, 1)] : day === 'tomorrow' ? [addDays(today, 1)] : [today];
+  const airports = onlyAirports.length ? onlyAirports : SOCAL;
+  const queue = [];
+  for (const date of dates) for (const apt of airports) for (const w of WINDOWS) queue.push({ apt, date, from: w[0], to: w[1] });
   const state = await readJSON(env, 'state', {});
-  state.job = { slot, date, queue, i: 0, started: new Date().toISOString() };
+  // A partial (fewer airports) test run only adds flights; a full run replaces each day it covers.
+  state.job = { slot, dates, airports, partial: airports.length < SOCAL.length, queue, i: 0, found: [], started: new Date().toISOString() };
   await env.BOARD.put('state', JSON.stringify(state));
-  return { slot, date, tails: queue.length };
+  return { slot, dates, airports, calls: queue.length };
 }
 
 async function loadRoster(env) {
   const r = await fetch(env.ROSTER_URL || DEFAULT_ROSTER, { cf: { cacheTtl: 3600 } });
   if (!r.ok) throw new Error(`Couldn't load the tail list (HTTP ${r.status}). Check ROSTER_URL.`);
   const data = await r.json();
-  const skipDecals = String(env.SKIP_DECALS ?? 'true') !== 'false';
-  return (data.aircraft || []).filter(a => a.reg && a.status !== 'Retired' && !(skipDecals && a.paint === 'Nose decal'));
+  const byReg = new Map(), byHex = new Map();
+  for (const a of data.aircraft || []) {
+    if (!a.reg || a.status === 'Retired') continue;
+    byReg.set(normReg(a.reg), a.reg);
+    if (a.hex) byHex.set(String(a.hex).toLowerCase(), a.reg);
+  }
+  return { byReg, byHex };
 }
 
 // ── fetching ──
@@ -111,46 +125,79 @@ export async function processBatch(env) {
   const job = state.job;
   if (!job) return { processed: 0 };
 
+  const roster = await loadRoster(env);
   const board = await readJSON(env, 'board', { aircraft: {} });
   board.aircraft ||= {};
+  board.checked ||= {};
   const month = pacificParts(new Date()).date.slice(0, 7);
   if (!board.usage || board.usage.month !== month) board.usage = { month, calls: 0, errors: 0 };
 
-  // Free plan: 50 outside calls per wake-up, so keep 40. Paid plan: 1,000+, so one wake-up covers the whole roster.
+  // Free Workers plan: 50 outside calls per wake-up (the roster load is one), so keep 40 there.
   const budget = Math.max(1, Math.min(900, parseInt(env.SUBREQUEST_BUDGET || '40', 10) || 40));
   const gap = env.API_GAP_MS !== undefined ? Number(env.API_GAP_MS) : 1100;
   const end = Math.min(job.i + budget, job.queue.length);
   let processed = 0;
 
   while (job.i < end) {
-    const reg = job.queue[job.i];
-    const res = await fetchTail(env, reg, job.date);
+    const item = job.queue[job.i];
+    const res = await fetchBoard(env, item);
     board.usage.calls++;
     processed++;
     if (res.ok) {
-      const t = (board.aircraft[reg] ||= { dates: {} });
-      t.dates[job.date] = { fetched: new Date().toISOString(), flights: res.flights };
+      for (const f of res.flights) {
+        const reg = (f.aircraft?.reg && roster.byReg.get(normReg(f.aircraft.reg)))
+                 || (f.aircraft?.modeS && roster.byHex.get(String(f.aircraft.modeS).toLowerCase()));
+        if (!reg) continue;
+        const s = slim(f, item.apt, f._dir);
+        if (s) job.found.push({ reg, date: item.date, f: s });
+      }
       job.i++;
+      job.limited = 0;
     } else {
       board.usage.errors++;
-      board.lastError = { reg, status: res.status, at: new Date().toISOString() };
-      if (res.status === 429) {                          // rate limited or out of quota: retry this tail next wake-up
+      board.lastError = { airport: item.apt, date: item.date, window: `${item.from}–${item.to}`, status: res.status, at: new Date().toISOString() };
+      if (res.status === 429) {                          // rate limited or out of quota: retry next wake-up
         job.limited = (job.limited || 0) + 1;
         board.lastError.note = 'Rate limited or out of AeroDataBox quota';
         if (job.limited >= 4) {                          // still refused after an hour: give up on this run
           board.lastError.note += '. Gave up on this check after 4 tries.';
+          job.failed = true;
           job.i = job.queue.length;
         }
         break;
       }
       if (res.status === 401 || res.status === 403) {   // bad key or no subscription: stop the run
         board.lastError.note = 'Check RAPIDAPI_KEY and your AeroDataBox subscription';
+        job.failed = true;
         job.i = job.queue.length;
         break;
       }
-      job.i++;                                           // anything else: skip this tail for this run
+      job.failed = true;                                 // anything else: skip this window, keep going
+      job.i++;
     }
     if (job.i < end && gap > 0) await sleep(gap);
+  }
+
+  if (job.i >= job.queue.length) {
+    // Run finished: write each covered day. A complete full run replaces the day, so swapped-out planes drop off.
+    for (const date of job.dates) {
+      if (!job.partial && !job.failed) {
+        for (const t of Object.values(board.aircraft)) if (t.dates) delete t.dates[date];
+        board.checked[date] = new Date().toISOString();
+      }
+    }
+    for (const { reg, date, f } of job.found) {
+      const day = ((board.aircraft[reg] ||= { dates: {} }).dates[date] ||= { flights: [] });
+      const key = flightKey(f);
+      if (!day.flights.some(x => flightKey(x) === key)) day.flights.push(f);   // SAN→LAX shows up at both airports
+    }
+    for (const t of Object.values(board.aircraft)) {
+      for (const d of Object.values(t.dates || {})) d.flights.sort((a, b) => String(a.dep.sched).localeCompare(String(b.dep.sched)));
+    }
+    state.done = [...(state.done || []), job.slot].slice(-20);
+    state.lastJob = { slot: job.slot, dates: job.dates, airports: job.airports, calls: job.queue.length,
+      matched: job.found.length, failed: !!job.failed, started: job.started, finished: new Date().toISOString() };
+    delete state.job;
   }
 
   // Keep today and later (Pacific)
@@ -159,52 +206,63 @@ export async function processBatch(env) {
     for (const d of Object.keys(t.dates || {})) if (d < today) delete t.dates[d];
     if (!Object.keys(t.dates || {}).length) delete board.aircraft[reg];
   }
+  for (const d of Object.keys(board.checked)) if (d < today) delete board.checked[d];
   board.updated = new Date().toISOString();
   board.next = nextRunISO(env);
 
-  if (job.i >= job.queue.length) {
-    state.done = [...(state.done || []), job.slot].slice(-20);
-    state.lastJob = { slot: job.slot, date: job.date, tails: job.queue.length, started: job.started, finished: new Date().toISOString() };
-    delete state.job;
-  }
   await env.BOARD.put('board', JSON.stringify(board));
   await env.BOARD.put('state', JSON.stringify(state));
   return { processed, remaining: state.job ? state.job.queue.length - state.job.i : 0, usage: board.usage };
 }
 
-async function fetchTail(env, reg, date) {
+async function fetchBoard(env, { apt, date, from, to }) {
   if (!env.RAPIDAPI_KEY) return { ok: false, status: 401 };
-  const url = `https://${API_HOST}/flights/reg/${encodeURIComponent(reg)}/${date}?withAircraftImage=false&withLocation=false`;
+  const url = `https://${API_HOST}/flights/airports/iata/${apt}/${date}T${from}/${date}T${to}`
+    + '?withLeg=true&direction=Both&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false&withLocation=false';
   try {
     const r = await fetch(url, { headers: { 'x-rapidapi-key': env.RAPIDAPI_KEY, 'x-rapidapi-host': API_HOST } });
-    if (r.status === 204 || r.status === 404) return { ok: true, flights: [] };   // no flights that day
+    if (r.status === 204 || r.status === 404) return { ok: true, flights: [] };
     if (!r.ok) return { ok: false, status: r.status };
     const data = await r.json();
-    const list = Array.isArray(data) ? data : (data.items || []);
-    return { ok: true, flights: list.map(slim).filter(Boolean) };
+    const flights = [
+      ...(data.arrivals || []).map(f => ({ ...f, _dir: 'arr' })),
+      ...(data.departures || []).map(f => ({ ...f, _dir: 'dep' })),
+    ];
+    return { ok: true, flights };
   } catch (e) {
     return { ok: false, status: 0 };
   }
 }
 
 // Keep only what the page shows, so the saved board stays small.
-export function slim(f) {
-  if (!f || !f.departure || !f.arrival) return null;
-  const leg = m => ({
-    iata: m.airport?.iata || m.airport?.icao || '',
-    name: m.airport?.shortName || m.airport?.name || '',
-    city: m.airport?.municipalityName || '',
-    sched: m.scheduledTime?.local || null,
-    rev: m.revisedTime?.local || null,
-    act: m.runwayTime?.local || null,
-  });
-  const dep = leg(f.departure), arr = leg(f.arrival);
+// `home` is the airport whose board this came from; it fills in that side if the API left it out.
+export function slim(f, home, dir) {
+  if (!f) return null;
+  const side = (m, isHome) => {
+    m ||= {};
+    const a = m.airport || {};
+    return {
+      iata: a.iata || (isHome ? home : '') || a.icao || '',
+      name: a.shortName || a.name || '',
+      city: a.municipalityName || '',
+      sched: m.scheduledTime?.local || null,
+      rev: m.revisedTime?.local || null,
+      act: m.runwayTime?.local || null,
+    };
+  };
+  // Without withLeg the API returns only `movement` (the home side); handle both shapes.
+  const depSrc = f.departure || (dir === 'dep' ? f.movement : null);
+  const arrSrc = f.arrival || (dir === 'arr' ? f.movement : null);
+  const dep = side(depSrc, dir === 'dep'), arr = side(arrSrc, dir === 'arr');
+  if (!dep.iata && !arr.iata) return null;
   return {
     num: f.number || '', cs: f.callSign || '', status: f.status || 'Unknown',
     airline: f.airline?.name || '', dep, arr,
     socal: SOCAL.includes(dep.iata) || SOCAL.includes(arr.iata),
   };
 }
+const flightKey = f => `${f.num}|${f.dep.iata}|${f.arr.iata}|${f.dep.sched || f.arr.sched}`;
+export const normReg = r => String(r || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // ── helpers ──
 export function pacificParts(d) {
