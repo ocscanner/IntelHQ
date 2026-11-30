@@ -65,6 +65,7 @@
     { group: 'news', label: 'News & Weather', icon: 'paper', items: [
       ['news', 'Live News'], ['weather', 'Weather'], ['liveries', 'Special Liveries']] },
     { key: 'income', label: 'Income', icon: 'dollar' },
+    { key: 'aiops', label: 'AI Ops', icon: 'pulse' },
     { key: 'status', label: 'Status', icon: 'pulse', badge: 'failing' },
   ];
   const LABELS = {};
