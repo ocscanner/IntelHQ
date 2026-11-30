@@ -25,13 +25,17 @@ https://claude.ai/artifact/DofGpvdDYapUUPzQbLSrqy (project summary `intelhq/osir
 | `gdelt` | 5 min, one preset per run | GDELT DOC API (US, Middle East, Indo-Pacific, Space queries) | Headlines + links, citation |
 | `rss-world` | 10 min | BBC World, Al Jazeera, Guardian World, NPR World, CNA, Times of Israel | Headlines + links |
 
+On branch `osiris-extras`, not published (Nov 29): `cisa-kev` (CISA exploited vulnerabilities) and `ais` (ship tracking with your own aisstream.io key).
+
+Not used from OSIRIS (checked Nov 29): `/api/conflicts` and `/api/frontlines` (scrape Liveuamap and DeepStateMap), `/api/country-risk` (hand-assigned list OSIRIS says not to cite), `/api/maritime` (runs on the site owner's aisstream key; we use our own), `/api/cyber-threats` (pull CISA directly instead), `/api/transit` (no OCTA feed), Cloudflare Radar (CC BY-NC).
+
 Not used (licence or method): OpenSky, adsb.fi, OpenSanctions, Liveuamap, DeepStateMap, Telegram.
 
 ## Routes (GET only)
 
 `/v1/health` · `/v1/presets` · `/v1/items?preset=socal|us|mideast|indopac|space[&kind=]` ·
 `/v1/top?n=10` (official or corroborated, for the digest) · `/v1/brief?preset=` (template, no AI) ·
-`/v1/cameras?bbox=w,s,e,n` (Caltrans, SoCal only) · `/v1/dossier?lat=&lon=` (Wikipedia + items within 150 km, 72 h) ·
+`/v1/cameras?bbox=w,s,e,n` (Caltrans, California) · `/v1/cameras?near=lat,lon&km=8` (nearest 6) · `/v1/dossier?lat=&lon=` (Wikipedia + items within 150 km, 72 h) ·
 `/v1/held?hours=72` (items the protective-operations filter held back; owner-only reading list)
 
 ## Rules built in
@@ -45,6 +49,9 @@ Not used (licence or method): OpenSky, adsb.fi, OpenSanctions, Liveuamap, DeepSt
   matched, no locations, no map, no send/copy/draft buttons, nothing fed to the Briefing or any AI.
 - **Public digest bar** (`/v1/top`): official with severity ≥ 2, anything official in SoCal, or a story 3+ outlets carry.
 - **NWS times**: `ends` (when the hazard ends), never the message `expires`.
+
+## Cameras in hq
+Statewide Caltrans (about 2,900). Green dots have live HLS video (wzmedia.dot.ca.gov, CORS open; checked from hq Nov 29: 11 of 12 OC streams answered). Click a dot or a preview for the viewer: live video via hls.js 1.7.4 (light build, vendored at `assets/vendor/hls/`, Apache-2.0) or native HLS on iPhone, falling back to the still (refreshed every minute) when a stream is down. Zoom 12+ shows still previews for the 8 cameras nearest the map centre. Camera wall: up to 9 pinned cameras per device (localStorage `ocs-gi-wall`), up to 4 playing live. "Cameras nearby" on any California item lists the 6 closest within 8 km.
 
 ## Tests
 

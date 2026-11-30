@@ -22,6 +22,7 @@ export const PRESETS = [
     center: [39.5, -98.5], zoom: 4,
     boxes: [[-125.0, 24.3, -66.9, 49.5], [-170.0, 51.0, -129.0, 71.5], [-160.6, 18.8, -154.7, 22.3]],
     minMag: 4.0,
+    cameras: true,                                  // Caltrans: California only
   },
   {
     id: 'mideast',

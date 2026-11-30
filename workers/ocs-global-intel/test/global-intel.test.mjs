@@ -63,6 +63,12 @@ globalThis.fetch = async (input) => {
   if (url.includes('aljazeera.com')) return T(rss([rssItem('Israel, Lebanon agree to extend ceasefire talks, officials say', 'https://www.aljazeera.com/news/1', 50)]));
   if (url.includes('channelnewsasia') || url.includes('theguardian') || url.includes('npr.org') || url.includes('timesofisrael')) return T(rss([]));
   if (url.includes('caltrans-gis.dot.ca.gov')) return J({ features: [{ attributes: { OBJECTID: 1552, locationName: 'I-605 : (502) Spring St', nearbyPlace: 'Long Beach', route: 'I-605', direction: 'North', county: 'Los Angeles', district: 7, latitude: 33.81063, longitude: -118.08115, currentImageURL: 'http://cwwp2.dot.ca.gov/data/d7/cctv/image/i605springst/i605springst.jpg', streamingVideoURL: 'https://wzmedia.dot.ca.gov/D7/N605_Spring.stream/playlist.m3u8', currentImageUpdateFrequency: 2 } }] });
+  if (url.includes('known_exploited_vulnerabilities.json')) return J({ catalogVersion: '2026.11.28', vulnerabilities: [
+    { cveID: 'CVE-2026-41234', vendorProject: 'Fortinet', product: 'FortiOS', vulnerabilityName: 'Heap Overflow', dateAdded: '2026-11-28', shortDescription: 'A heap overflow lets a remote attacker run code.', dueDate: '2026-12-19', knownRansomwareCampaignUse: 'Known' },
+    { cveID: 'CVE-2026-40001', vendorProject: 'Microsoft', product: 'Windows', vulnerabilityName: 'Privilege Escalation', dateAdded: '2026-11-27', shortDescription: 'Local privilege escalation.', dueDate: '2026-12-18', knownRansomwareCampaignUse: 'Unknown' },
+    { cveID: 'CVE-2019-0001', vendorProject: 'Old', product: 'Thing', vulnerabilityName: 'Old bug', dateAdded: '2022-01-10', shortDescription: 'Old.', knownRansomwareCampaignUse: 'Unknown' },
+    { cveID: 'not-a-cve', vendorProject: 'Bad', product: 'Row', dateAdded: '2026-11-28' },
+  ] });
   if (url.includes('list=geosearch')) return J({ query: { geosearch: [{ title: 'Yorba Linda, California', dist: 2300 }] } });
   if (url.includes('rest_v1/page/summary')) return J({ title: 'Yorba Linda, California', description: 'City in Orange County', extract: 'Yorba Linda is a city in Orange County.', content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Yorba_Linda,_California' } } });
   return new Response('not faked: ' + url, { status: 404 });
@@ -175,7 +181,7 @@ test('template brief has no AI and a Copy for Claude prompt', async () => {
   assert.ok(!calls.some((u) => u.includes('anthropic.com')), 'no AI calls');
 });
 
-test('cameras: SoCal only, https images, clamped box', async () => {
+test('cameras: California only, https images, clamped box', async () => {
   const ok = await get('/v1/cameras?bbox=-118.3,33.6,-117.6,34.0');
   assert.equal(ok.body.cameras.length, 1);
   assert.match(ok.body.cameras[0].image, /^https:\/\/cwwp2/);
@@ -266,4 +272,27 @@ test('a source answering 429 is marked rate-limited and retried later, not every
   h = (await get('/v1/health')).body.feeds.find((f) => f.id === 'eonet');
   assert.equal(h.ok, true);
   assert.equal(h.limited, false);
+});
+
+
+// ── Added Nov 29: statewide cameras ──
+test('cameras: statewide box, HLS-only streams, nearest cameras to a point', async () => {
+  assert.equal(mod.hlsStream('rtsp://10.1.1.1/live'), null);
+  assert.equal(mod.hlsStream(' https://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8 '), 'https://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8');
+  assert.equal(mod.hlsStream('http://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8'), 'https://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8');
+  assert.equal(mod.mapCamera({ attributes: { OBJECTID: 9, latitude: 34, longitude: -118, inService: 'False', currentImageURL: 'https://cwwp2.dot.ca.gov/a.jpg', streamingVideoURL: 'https://wzmedia.dot.ca.gov/x/playlist.m3u8' } }).stream, null);
+  const bay = await get('/v1/cameras?bbox=-122.6,37.5,-122.2,37.9');   // San Francisco: now covered
+  assert.equal(bay.status, 200);
+  assert.ok(bay.body.cameras.length >= 1);
+  const nv = await get('/v1/cameras?bbox=-119.9,39.4,-119.7,39.6');    // Reno sits just outside the box edge
+  assert.ok(nv.status === 200);
+  const near = await get('/v1/cameras?near=33.81,-118.08&km=5');
+  assert.equal(near.status, 200);
+  assert.equal(near.body.cameras.length, 1);
+  assert.equal(near.body.cameras[0].stream, 'https://wzmedia.dot.ca.gov/D7/N605_Spring.stream/playlist.m3u8');
+  assert.ok(near.body.cameras[0].km < 1);
+  const far = await get('/v1/cameras?near=40.7,-74.0');
+  assert.deepEqual(far.body.cameras, []);
+  const bad = await get('/v1/cameras?near=abc');
+  assert.equal(bad.status, 400);
 });
