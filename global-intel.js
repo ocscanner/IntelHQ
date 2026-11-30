@@ -374,7 +374,7 @@
   }
 
   // ── Camera wall: up to 9 pinned cameras, kept on this device ─────────────
-  function saveWall() { store.set('ocs-gi-wall', S.wall); renderWallBtn(); }
+  function saveWall() { store.set('ocs-gi-wall', S.wall); renderWallBtn(); renderTrafficCams(); }
   function renderWallBtn() { const b = $('#gi-wallbtn'); if (b) b.textContent = `Camera wall (${S.wall.length})`; }
   function togglePin(id) {
     const cam = S.camIndex.get(id) || S.wall.find((w) => w.id === id);
@@ -648,6 +648,47 @@
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeDrawer(); });
   window.addEventListener('hashchange', closeDrawer);
   document.addEventListener('visibilitychange', () => { if (visible()) load(); });
+
+  // ── Flights & Traffic: the cameras card (replaces the old embedded Caltrans map) ──
+  // Shows up to 4 pinned cameras as stills; everything opens here in Global Intelligence.
+  function renderTrafficCams() {
+    const el = document.getElementById('tcams-wall');
+    const btn = document.getElementById('tcams-wallbtn');
+    if (btn) btn.textContent = S.wall.length ? `Camera wall (${S.wall.length})` : 'Camera wall';
+    if (!el) return;
+    const list = S.wall.slice(0, 4);
+    el.innerHTML = list.length
+      ? list.map((cam) => { const img = safeHref(cam.image); return img ? `<button type="button" class="tcams-tile" data-tcam="${esc(cam.id)}" title="${esc(cam.name)}"><img src="${esc(bust(img))}" data-src="${esc(img)}" alt="" loading="lazy"><span>${esc(cam.name)}</span></button>` : ''; }).join('')
+      : '<div class="tcams-empty">Pin cameras from the map to see them here.</div>';
+  }
+  function whenGlobalReady(fn, tries = 0) {
+    if (S.started && (!ON_HQ || S.map)) { fn(); return; }
+    if (tries > 40) return;
+    setTimeout(() => whenGlobalReady(fn, tries + 1), 150);
+  }
+  window.ocsOpenCameras = function (wall, camId) {
+    if (typeof window.ocsGo === 'function') window.ocsGo('global');
+    else if (typeof activateTab === 'function') activateTab('global'); // eslint-disable-line no-undef
+    whenGlobalReady(() => {
+      if (!S.camsOn) { S.camsOn = true; store.set('ocs-gi-cams2', true); const cb = $('#gi-cams'); if (cb) cb.checked = true; }
+      if (S.preset !== 'socal') { const b = document.querySelector('#gi-presets [data-id="socal"]'); if (b) b.click(); }
+      const cam = camId && S.wall.find((w) => w.id === camId);
+      if (cam) openViewer(cam, { back: 'wall' });
+      else if (wall) showWall();
+      else loadCams();
+    });
+  };
+  document.addEventListener('click', (ev) => {
+    const t = ev.target.closest('[data-tcam]');
+    if (t) window.ocsOpenCameras(true, t.dataset.tcam);
+  });
+  setInterval(() => {
+    const p = document.getElementById('panel-traffic');
+    if (!p || !p.classList.contains('active') || document.hidden) return;
+    document.querySelectorAll('#tcams-wall img').forEach((im) => { im.src = bust(im.dataset.src); });
+  }, 60e3);
+  window.addEventListener('storage', (e) => { if (e.key === 'ocs-gi-wall') { S.wall = store.get('ocs-gi-wall', []); renderWallBtn(); renderTrafficCams(); } });
+  renderTrafficCams();
 
   // ── Start ─────────────────────────────────────────────────────────────────
   // hq.js calls this from activateTab('global').
