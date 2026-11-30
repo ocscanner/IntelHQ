@@ -7,17 +7,17 @@
     const date = new Date(value);
     return Number.isFinite(date.getTime()) ? date.toISOString() : null;
   };
-  const digestMeta = record => ({ generatedAt: iso(record?.generatedAt), checkedAt: iso(record?.checkedAt) });
+  const digestMeta = record => ({ generatedAt: iso(record?.generatedAt), checkedAt: iso(record?.checkedAt), readStatus: record?.checkOk === true ? 'ok' : record?.checkOk === false ? 'failed' : 'not-checked' });
   const digestLabel = record => {
     const d = digestMeta(record);
     return (d.generatedAt ? 'Generated ' + new Date(d.generatedAt).toLocaleString() : 'Generation time unknown') +
-      ' · Last checked ' + (d.checkedAt ? new Date(d.checkedAt).toLocaleString() : 'unknown');
+      ' · Last checked ' + (d.checkedAt ? new Date(d.checkedAt).toLocaleString() : 'unknown') + ' · Read status ' + d.readStatus;
   };
   const feedState = f => f.off ? 'off' : f.limited ? 'limited' : f.stale ? 'stale' : f.ok ? 'ok' : 'failing';
   const cleanHealth = data => {
     if (!data || !Array.isArray(data.feeds)) throw new Error('Invalid GI health response');
     return { snapshotBuiltAt: iso(data.snapshotBuiltAt), feeds: data.feeds.map(f => ({
-      id: String(f.id || '').slice(0,80), state: feedState(f),
+      id: String(f.id || '').slice(0,80), label: String(f.label || f.id || '').slice(0,160), state: feedState(f),
       lastSuccess: iso(f.lastSuccess), lastAttempt: iso(f.lastAttempt)
     })) };
   };
@@ -25,18 +25,19 @@
   function context() {
     return { schemaVersion: 'p0-context-1', builtAt: new Date().toISOString(), excluded: [...excluded],
       digest: digestMeta(digest), gi: { snapshotRef: health?.snapshotBuiltAt ? { id: 'socal', builtAt: health.snapshotBuiltAt } : null,
-        checkedAt, readStatus: error ? 'failed' : health ? 'ok' : 'not-checked', feeds: health?.feeds || [] },
+        checkedAt, readStatus: error ? 'failed' : health ? 'ok' : 'not-checked', feeds: (health?.feeds || []).map(({id, state, lastSuccess, lastAttempt}) => ({id, state, lastSuccess, lastAttempt})) },
       agents: { claude: 'not-connected', codex: 'not-connected' } };
   }
+  const localTime = value => value ? new Date(value).toLocaleString() : 'unknown';
   function render() {
     document.getElementById('aiops-digest').textContent = digestLabel(digest);
     document.getElementById('aiops-gi-time').textContent =
-      'Snapshot ' + (health?.snapshotBuiltAt || 'unknown') + ' · Last checked ' + (checkedAt || 'unknown') +
+      'Snapshot ' + localTime(health?.snapshotBuiltAt) + ' · Last checked ' + localTime(checkedAt) +
       (error ? ' · Health check failed; retained data may be stale' : '');
     const list = document.getElementById('aiops-feeds'); list.replaceChildren();
     for (const f of health?.feeds || []) {
       const row = document.createElement('p');
-      row.textContent = f.id + ' — ' + f.state + ' · Last success ' + (f.lastSuccess || 'never');
+      row.textContent = f.label + ' — ' + f.state + ' · Last success ' + (f.lastSuccess ? localTime(f.lastSuccess) : 'never');
       list.appendChild(row);
     }
     // Invalidate a previously built preview when underlying metadata changes.

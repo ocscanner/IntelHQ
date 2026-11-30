@@ -38,3 +38,17 @@ test('GI health state precedence and allowlisted context',async()=>{
 test('failed GI read is explicit in context',async()=>{
  const t=setup({ok:false,status:500});await t.ctx.AIOps.open();assert.equal(t.ctx.AIOps.context().gi.readStatus,'failed');assert.equal(t.marks[0][1],false);
 });
+test('F1: persisted success/failure controls digest context, not fresh check time',async()=>{
+ const t=setup({ok:false,status:503});
+ assert.equal(t.ctx.AIOps.digestMeta({checkedAt:new Date().toISOString()}).readStatus,'not-checked');
+ assert.equal(t.ctx.AIOps.digestMeta({checkOk:true}).readStatus,'ok');
+ t.storage.set('hq-ai-digest',JSON.stringify({digest:'Saved',checkOk:true}));
+ await t.ctx.fetchAIDigest();assert.equal(JSON.parse(t.storage.get('hq-ai-digest')).checkOk,false);
+ assert.equal(t.ctx.AIOps.context().digest.readStatus,'failed');
+ assert.match(t.nodes.get('aiops-digest').textContent,/Read status failed/);
+});
+test('F3: labels stay out of context',async()=>{
+ const t=setup({ok:true,json:async()=>({feeds:[{id:'usgs',label:'US Geological Survey',ok:true}]})});
+ await t.ctx.AIOps.open();assert.equal(t.ctx.AIOps.context().gi.feeds[0].id,'usgs');
+ assert.equal(t.ctx.AIOps.context().gi.feeds[0].label,undefined);
+});

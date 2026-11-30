@@ -21,3 +21,9 @@ test('missing, broken and corrupt storage fail closed',async()=>{
  assert.equal((await worker.fetch(req(),{DIGEST_KV:{get:async()=>{throw Error('private');}}})).status,503);
  assert.equal((await worker.fetch(req(),{DIGEST_KV:{get:async()=>({text:3})}})).status,502);
 });
+test('service worker bypasses ops even with cached data',async()=>{
+ const {default:vm}=await import('node:vm');const listeners={};
+ vm.runInNewContext(fs.readFileSync('sw.js','utf8'),{self:{location:{origin:'https://hq.ocscanner.media'},addEventListener:(n,f)=>listeners[n]=f},URL});
+ let intercepted=false;listeners.fetch({request:new Request('https://hq.ocscanner.media/ops/digest'),respondWith(){intercepted=true;}});
+ assert.equal(intercepted,false);
+});
