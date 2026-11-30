@@ -529,13 +529,12 @@ async function loadAIDigest() {
   digestEl.textContent = 'Checking latest digest…';
   const checkedAt = new Date().toISOString();
   try {
-    // Legacy endpoint can seed an empty KV. Stored-only reads require P0-001b.
-    const res = await fetch('https://oc-radar-proxy.ocscannernews.workers.dev/ai-digest', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}), signal: AbortSignal.timeout(20000)
+    const res = await fetch('/ops/digest', {
+      method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(20000)
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
+    if (data.status === 'no-data') throw new Error('No stored digest yet');
     if (typeof data.digest !== 'string' || !data.digest.trim()) throw new Error('No digest returned');
     const saved = { digest: data.digest, generatedAt: AIOps.iso(data.timestamp), checkedAt };
     try { localStorage.setItem('hq-ai-digest', JSON.stringify(saved)); } catch (_) {}
