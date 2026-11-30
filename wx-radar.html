@@ -13,6 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/ocs-basemap.js?v=20261129a"></script>
 <style>
 /* Layout: radar-console. Status header, full-bleed map with a loop timeline docked to its bottom edge,
    and a side rail of controls + live NWS alerts. Rail drops below the map on phones. */
@@ -317,11 +318,14 @@ map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane(
 // (CARTO's free basemaps now answer with an "API key required" tile.)
 const canvas = isLight ? 'World_Light_Gray' : 'World_Dark_Gray';
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas';
-L.tileLayer(`${ESRI}/${canvas}_Base/MapServer/tile/{z}/{y}/{x}`, {
+const esriBase = L.tileLayer(`${ESRI}/${canvas}_Base/MapServer/tile/{z}/{y}/{x}`, {
   maxZoom: 16,
-  attribution: 'Esri, HERE, Garmin, &copy; OpenStreetMap contributors · NEXRAD via IEM',
+  attribution: 'Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
 }).addTo(map);
-L.tileLayer(`${ESRI}/${canvas}_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, pane: 'labels' }).addTo(map);
+const esriRef = L.tileLayer(`${ESRI}/${canvas}_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, pane: 'labels' }).addTo(map);
+map.attributionControl.addAttribution('NEXRAD via IEM');
+// Shared Dark Matter basemap (the look OSIRIS uses); place names stay above the radar. Esri stays if it can't load.
+if (typeof window.ocsBasemap === 'function') window.ocsBasemap(map, { theme: isLight ? 'light' : 'dark', labelsPane: 'labels', replace: [esriBase, esriRef] });
 
 /* ── Radar site markers + range rings ───────────── */
 const siteMarkers = {};
