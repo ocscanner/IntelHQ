@@ -2,6 +2,8 @@ name = "livery-board"
 main = "src/index.js"
 compatibility_date = "2026-05-30"
 workers_dev = true
+# The public address is only /board; no per-branch preview copies.
+preview_urls = false
 
 [observability]
 enabled = true
@@ -27,7 +29,7 @@ SUBREQUEST_BUDGET = "150"
 #   npx wrangler secret put RAPIDAPI_KEY    (your AeroDataBox key from RapidAPI)
 #   npx wrangler secret put ADMIN_KEY       (any password; unlocks /run and /status)
 
-# Saved flight board. No id needed: the first deploy creates this KV namespace and keeps it
-# linked after that (Wrangler 4.45+). To use one you made yourself, add  id = "..."  here.
+# Saved flight board. Created by the first deploy on Nov 29, 2026 ("livery-board-board").
 [[kv_namespaces]]
 binding = "BOARD"
+id = "729ebbfe899c47f3ac8c139025ed4962"
