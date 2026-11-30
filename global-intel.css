@@ -108,3 +108,16 @@
 .gi-ship span{display:block;width:14px;height:14px}
 .gi-ship span.mv{clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%);background:var(--c)}
 .gi-ship span.st{width:8px;height:8px;margin:3px;border-radius:50%;background:var(--c);opacity:.8}
+
+/* Flights & Traffic: cameras card (Nov 29) */
+.tcams{background:var(--bg3);border:1px solid var(--border2);border-radius:7px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.tcams-h{font-family:var(--fh);font-size:.95rem;font-weight:700;letter-spacing:.06em;color:var(--text)}
+.tcams-sub{font-family:var(--fm);font-size:.72rem;color:var(--muted);margin-top:2px}
+.tcams-btns{display:flex;gap:7px;flex-wrap:wrap}
+.tcams-btn{font-family:var(--fh);font-size:.82rem;font-weight:700;letter-spacing:.04em;padding:6px 12px;border-radius:5px;border:1px solid var(--border2);background:transparent;color:var(--text2);cursor:pointer}
+.tcams-btn.primary{background:rgba(0,255,157,.08);border-color:rgba(0,255,157,.3);color:var(--accent3)}
+.tcams-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.tcams-tile{padding:0;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:#000;cursor:pointer;text-align:left}
+.tcams-tile img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.tcams-tile span{display:block;font:600 .66rem/1.3 var(--fu);color:var(--text2);padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--bg2)}
+.tcams-empty{font-family:var(--fm);font-size:.72rem;color:var(--muted)}
