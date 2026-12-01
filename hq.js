@@ -387,9 +387,10 @@ function wxUseMyLocation(){
 
 async function loadWeather(){
   try{
-    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${WX_LAT}&longitude=${WX_LON}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,visibility,weather_code&hourly=relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,precipitation_sum&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7`);
-    const d=await r.json();const c=d.current;
-    const t=Math.round(c.temperature_2m),f=Math.round(c.apparent_temperature),h=c.relative_humidity_2m,w=Math.round(c.wind_speed_10m),vis=c.visibility?(c.visibility/1000).toFixed(1)+' mi':'--',desc=WX[c.weather_code]||'Unknown';
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${WX_LAT}&longitude=${WX_LON}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,visibility,weather_code&hourly=relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,precipitation_sum&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7`,{signal:AbortSignal.timeout(15000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();const c=d.current;if(!c||!d.daily)throw new Error('No weather data returned');
+    const t=Math.round(c.temperature_2m),f=Math.round(c.apparent_temperature),h=c.relative_humidity_2m,w=Math.round(c.wind_speed_10m),vis=c.visibility!=null?wxMiles(c.visibility,d.current_units&&d.current_units.visibility):'--',desc=WX[c.weather_code]||'Unknown';
     document.getElementById('sb-wx').textContent=t+'°F · '+desc.split(' ')[0];
     document.getElementById('wx-temp').textContent=t+'°F';document.getElementById('wx-feels').textContent=f+'°F';
     document.getElementById('wx-humid').textContent=h+'%';document.getElementById('wx-wind').textContent=w+' mph';
@@ -444,7 +445,100 @@ async function loadWeather(){
       if(ss)ss.textContent=t12(d.daily.sunset[0]);
     }
     markHealth('Weather (Open-Meteo)', true);
-  }catch(e){markHealth('Weather (Open-Meteo)', false, e.message);document.getElementById('sb-wx').textContent='Unavailable';}
+    wxSourceNote('');
+  }catch(e){
+    markHealth('Weather (Open-Meteo)', false, e.message);
+    // Backup: NWS (api.weather.gov) for current conditions and the 7-day forecast (US locations only).
+    try{ await loadWeatherNWS(); markHealth('Weather backup (NWS)', true); }
+    catch(e2){ markHealth('Weather backup (NWS)', false, e2.message); document.getElementById('sb-wx').textContent='Unavailable'; wxSourceNote('Weather unavailable from Open-Meteo and NWS. Trying again in 10 minutes.'); }
+  }
+}
+
+// Open-Meteo reports visibility in metres (or feet if the API says so); show miles.
+function wxMiles(v, unit){ const mi = unit==='ft' ? v/5280 : v/1609.344; return (mi>=10?Math.round(mi):mi.toFixed(1))+' mi'; }
+
+// Small line under the conditions boxes saying where the numbers came from when it isn't the usual source.
+function wxSourceNote(text){
+  let n=document.getElementById('wx-source-note');
+  if(!n){ const row=document.getElementById('frow'); if(!row||!row.parentNode) return; n=document.createElement('div'); n.id='wx-source-note'; n.style.cssText='font-size:11px;color:var(--muted);margin:6px 0 4px'; row.parentNode.insertBefore(n,row); }
+  n.textContent=text||''; n.style.display=text?'':'none';
+}
+
+// NWS short forecast text → the WMO code the icons and labels above use.
+function wxCodeFromText(t){
+  t=(t||'').toLowerCase();
+  if(/thunder|t-storm/.test(t))return 95; if(/snow|flurr|sleet|ice/.test(t))return 73;
+  if(/heavy rain/.test(t))return 65; if(/shower/.test(t))return 80; if(/rain/.test(t))return 63; if(/drizzle/.test(t))return 53;
+  if(/fog|haze|smoke|mist/.test(t))return 45; if(/overcast|^cloudy|mostly cloudy/.test(t))return 3;
+  if(/partly|cloud/.test(t))return 2; if(/mostly (sunny|clear)/.test(t))return 1; return 0;
+}
+
+function wxShort(t){ t=(t||'').replace(/^(Chance|Slight Chance) /,'').split(' then ')[0]; return t.length>16?t.slice(0,15)+'…':t; }
+
+async function loadWeatherNWS(){
+  const get=async(u)=>{const r=await fetch(u,{headers:{Accept:'application/geo+json'},signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error('NWS HTTP '+r.status);return r.json();};
+  const pt=(await get(`https://api.weather.gov/points/${WX_LAT.toFixed(4)},${WX_LON.toFixed(4)}`)).properties||{};
+  if(!pt.forecast)throw new Error('NWS has no forecast for this location');
+  const [fc,st]=await Promise.all([get(pt.forecast),get(pt.observationStations).catch(()=>({features:[]}))]);
+  // Current conditions: first nearby station with a recent temperature.
+  let o=null;
+  // Airport stations (KSNA etc.) first: they report visibility and are quality-checked; then the nearest others.
+  const near=(st.features||[]).slice(0,8);
+  const ordered=[...near.filter(f=>/^K[A-Z0-9]{3}$/.test((f.properties||{}).stationIdentifier||'')),...near.filter(f=>!/^K[A-Z0-9]{3}$/.test((f.properties||{}).stationIdentifier||''))];
+  for(const f of ordered.slice(0,3)){
+    try{const x=(await get(f.id+'/observations/latest')).properties;
+      if(x&&x.temperature&&x.temperature.value!=null&&Date.now()-new Date(x.timestamp)<3*3600e3){o=x;break;}}catch(e){}
+  }
+  const periods=(fc.properties&&fc.properties.periods)||[];
+  if(!o&&!periods.length)throw new Error('NWS returned no data');
+  const F=c=>c==null?null:Math.round(c*9/5+32);
+  if(o){
+    const t=F(o.temperature.value);
+    const feels=F(o.heatIndex&&o.heatIndex.value!=null?o.heatIndex.value:o.windChill&&o.windChill.value!=null?o.windChill.value:o.temperature.value);
+    const w=o.windSpeed&&o.windSpeed.value!=null?Math.round(o.windSpeed.value/1.609344)+' mph':'--';
+    const h=o.relativeHumidity&&o.relativeHumidity.value!=null?Math.round(o.relativeHumidity.value)+'%':'--';
+    const vis=o.visibility&&o.visibility.value!=null?wxMiles(o.visibility.value,'m'):'--';
+    const desc=o.textDescription||(periods[0]&&periods[0].shortForecast)||'--';
+    document.getElementById('sb-wx').textContent=t+'°F · '+desc.split(' ')[0];
+    document.getElementById('wx-temp').textContent=t+'°F';document.getElementById('wx-feels').textContent=feels+'°F';
+    document.getElementById('wx-humid').textContent=h;document.getElementById('wx-wind').textContent=w;
+    document.getElementById('wx-vis').textContent=vis;document.getElementById('wx-desc').textContent=desc;
+  }else if(periods[0]){
+    const p0=periods[0];
+    document.getElementById('sb-wx').textContent=p0.temperature+'°F · '+(p0.shortForecast||'').split(' ')[0];
+    document.getElementById('wx-temp').textContent=p0.temperature+'°F';document.getElementById('wx-desc').textContent=p0.shortForecast||'--';
+    ['wx-feels','wx-humid','wx-wind','wx-vis'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='--';});
+  }
+  // 7-day forecast from NWS day/night periods.
+  if(periods.length){
+    const days=[];const byDate={};
+    for(const p of periods){
+      const k=p.startTime.slice(0,10);
+      if(!byDate[k]){byDate[k]={date:k,day:null,night:null};days.push(byDate[k]);}
+      byDate[k][p.isDaytime?'day':'night']=p;
+    }
+    const dn=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const row=document.getElementById('frow');row.innerHTML='';
+    days.slice(0,7).forEach((d,i)=>{
+      const main=d.day||d.night;
+      const pops=[d.day,d.night].filter(Boolean).map(p=>p.probabilityOfPrecipitation&&p.probabilityOfPrecipitation.value).filter(v=>v!=null);
+      const hums=[d.day,d.night].filter(Boolean).map(p=>p.relativeHumidity&&p.relativeHumidity.value).filter(v=>v!=null);
+      const winds=[d.day,d.night].filter(Boolean).map(p=>Math.max(...((p.windSpeed||'').match(/\d+/g)||[0]).map(Number)));
+      const el=document.createElement('div');el.className='fcd';el.title=(d.day||d.night).detailedForecast||'';
+      el.innerHTML=`
+          <div class="fn">${i===0?(d.day?'Today':'Tonight'):dn[new Date(d.date+'T12:00:00').getDay()]}</div>
+          <div class="fi">${fcIcon(wxCodeFromText(main.shortForecast))}</div>
+          <div class="ftemp"><span class="fhi">${d.day?d.day.temperature+'°':'--'}</span><span class="flo">${d.night?d.night.temperature+'°':'--'}</span></div>
+          <div class="fdet">
+            <div class="fdrow"><span>💧 Rain</span><span>${pops.length?Math.max(...pops)+'%':'--'}</span></div>
+            <div class="fdrow"><span>💦 Humidity</span><span>${hums.length?Math.round(hums.reduce((a,b)=>a+b,0)/hums.length)+'%':'--'}</span></div>
+            <div class="fdrow"><span>🌬 Wind</span><span>${winds.length?Math.max(...winds)+' mph':'--'}</span></div>
+            <div class="fdrow"><span>☁ Sky</span><span>${wxShort(main.shortForecast)}</span></div>
+          </div>`;
+      row.appendChild(el);
+    });
+  }
+  wxSourceNote('Backup source: National Weather Service'+(o?' (station '+(o.stationId||(o.station||'').split('/').pop())+')':'')+'. Open-Meteo did not answer; UV and rain totals are not shown.');
 }
 
 /* ── NWS ALERTS ── */

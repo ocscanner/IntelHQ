@@ -1,6 +1,6 @@
 // OC Scanner · Intel HQ — Service Worker
 // Bump CACHE_VERSION any time you deploy updates to force a cache refresh
-const CACHE_VERSION = 'inthq-v18-p0-digest-review2';
+const CACHE_VERSION = 'inthq-v19-weather-backup';
 
 // Paths are relative to this file, so the same code works at hq.ocscanner.media/
 // and at the old ocscanner.github.io/IntelHQ/ address.
@@ -49,6 +49,7 @@ self.addEventListener('fetch', event => {
   // Always go network-first for these live-data domains
   const liveDataHosts = [
     'openweathermap.org',
+    'open-meteo.com',
     'earthquake.usgs.gov',
     'api.adsb.lol',
     'opensky-network.org',
