@@ -10,14 +10,14 @@ const { test } = require('node:test');
 const root = process.env.INTELHQ_TEST_ROOT || join(__dirname, '..');
 const html = readFileSync(join(root, 'hq.html'), 'utf8');
 const js = readFileSync(join(root, 'newsroom.js'), 'utf8').replace(/\}\)\(\);\s*$/,
-  'globalThis.inspect = { normalizeState, reviewQueueStories, captureStory, sourceLinesForStory, buildPublishReadyArticle, snapshot: () => state };})();');
+  'globalThis.inspect = { normalizeState, reviewQueueStories, captureStory, sourceLinesForStory, buildPublishReadyArticle, parseImportedBrief, previewImportedBrief, saveImportedBrief, openImportedBriefDuplicate, snapshot: () => state };})();');
 const key = 'intelHQ-newsroom-v1';
 
 const notice = {
   id: 'road', title: 'Overnight closure on Oak Street', topic: 'Orange County',
   priority: 'routine', status: 'review', confidence: 'verified', source: 'https://city.example/notice',
   notes: 'Public Works says the westbound lane will close overnight for resurfacing.',
-  research: { known: 'One westbound lane will close overnight.' }, updatedAt: '2026-12-04T01:00:00Z'
+  research: { known: 'One westbound lane will close overnight.' }, createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T01:00:00Z'
 };
 const discovery = {
   ...notice, id: 'discovery-brief', confidence: 'corroborated',
@@ -31,6 +31,7 @@ const single = { id: 'single', packageKind: 'single-story-v1', format: 'incident
 
 function setup(initial = {}) {
   let saved = JSON.stringify({ stories: [], tasks: [], ...initial });
+  let failWrite = false;
   const shown = new Map();
   const ui = (id) => {
     if (!shown.has(id)) shown.set(id, { value: '', checked: false, textContent: '', innerHTML: '', classList: { toggle() {} } });
@@ -38,17 +39,19 @@ function setup(initial = {}) {
   };
   for (const id of ['nr-review-queue','nr-review-feedback','nr-copy-state','nr-digest-title','nr-digest-format',
     'nr-digest-scope','nr-digest-story','nr-digest-opening','nr-digest-output','nr-digest-approval','nr-digest-readiness',
-    'nr-digest-story-wrap','nr-digest-scope-wrap','nr-single-story-edit-note','nr-review-wins','nr-review-risks','nr-review-next']) ui(id);
+    'nr-digest-story-wrap','nr-digest-scope-wrap','nr-single-story-edit-note','nr-review-wins','nr-review-risks','nr-review-next',
+    'nr-import-text','nr-import-preview','nr-import-save','nr-import-existing','nr-import-status']) ui(id);
   const confirm = { allow: true, count: 0 };
   const context = {
     document: { readyState: 'loading', addEventListener() {}, querySelectorAll() { return []; },
       getElementById(id) { return shown.get(id) || null; } },
-    localStorage: { getItem(k) { assert.equal(k, key); return saved; }, setItem(k, v) { assert.equal(k, key); saved = v; } },
+    localStorage: { getItem(k) { assert.equal(k, key); return saved; }, setItem(k, v) { assert.equal(k, key); if (failWrite) throw new Error('Simulated full storage'); saved = v; } },
     URL, console, confirm() { confirm.count++; return confirm.allow; }
   };
   context.window = context;
   runInNewContext(js, context, { filename: 'newsroom.js' });
-  return { app: context, ui, confirm, data: () => JSON.parse(saved), story(id) { return context.inspect.snapshot().stories.find(s => s.id === id); } };
+  return { app: context, ui, confirm, data: () => JSON.parse(saved), failWrite: () => { failWrite = true; },
+    simulateOutsideSave: (data) => { saved = JSON.stringify(data); }, story(id) { return context.inspect.snapshot().stories.find(s => s.id === id); } };
 }
 
 test('opening existing saved data preserves roundup and single-story editions; JSON import uses the same migration', () => {
@@ -194,3 +197,115 @@ if (process.env.INTELHQ_COMPAT_ONLY !== '1') {
     assert.deepEqual(Object.keys(f.data().briefings[0].channels), ['website','email','x','instagram']);
   });
 }
+
+const importFixture = {
+  schema: 'ocscanner-story-brief-v1',
+  headline: 'Westbound lane closure on Oak Street',
+  desk: 'Orange County',
+  summary: 'Example city officials announced an overnight closure for roadwork.',
+  facts: ['One westbound lane will close between First Street and Second Street.'],
+  open_questions: ['The date could change if it rains.'],
+  sources: [{ name: 'Example City Public Works', url: 'https://city.example/notices/100' }],
+  notice_id: 'CITY-100',
+  area: 'Oak Street',
+  effective_window: '6 p.m.–11 p.m. Pacific on Dec. 4',
+  checked_at: '2026-12-04T03:30:00-08:00'
+};
+function previewBrief(f, data = importFixture) {
+  f.ui('nr-import-text').value = typeof data === 'string' ? data : JSON.stringify(data);
+  f.app.inspect.previewImportedBrief({ preventDefault() {} });
+}
+test('import preview displays the brief without writing or altering existing records', () => {
+  const f = setup({ stories: [notice], briefings: [legacy, single] });
+  const before = f.data();
+  previewBrief(f, '\x60\x60\x60json\n' + JSON.stringify(importFixture) + '\n\x60\x60\x60');
+  assert.deepEqual(f.data(), before);
+  assert.match(f.ui('nr-import-preview').innerHTML, /Effective window/);
+  assert.match(f.ui('nr-import-preview').innerHTML, /href="https:\/\/city\.example\/notices\/100"/);
+  assert.equal(f.ui('nr-import-save').hidden, false);
+});
+
+test('import saves one Reported story to Review without disturbing old stories or drafts', () => {
+  const f = setup({ stories: [notice], briefings: [legacy, single] });
+  const before = f.data();
+  previewBrief(f);
+  f.app.inspect.saveImportedBrief();
+  f.app.inspect.saveImportedBrief();
+  const after = f.data();
+  assert.equal(after.stories.length, 2);
+  assert.equal(after.stories[0].status, 'review');
+  assert.equal(after.stories[0].confidence, 'reported');
+  assert.deepEqual(after.stories[1], notice);
+  assert.deepEqual(after.briefings[0].channels.website.content, before.briefings[0].channels.website.content);
+  assert.equal(after.briefings[1].channels.instagram.visualSuggestion, 'Saved visual');
+  assert.equal(setup(after).story(after.stories[0].id).importedBrief.noticeId, 'CITY-100');
+});
+
+test('unsafe fields, bad sources, unsupported schema, and oversized or malformed pastes do not save', () => {
+  const cases = [
+    {...importFixture, status: 'ready'}, {...importFixture, confidence: 'verified'}, {...importFixture, role: 'owner'},
+    {...importFixture, schema: 'unknown'}, {...importFixture, facts: []},
+    {...importFixture, sources: [{ name: 'Bad', url: 'javascript:void(0)' }]},
+    {...importFixture, sources: [{ name: 'Bad', url: 'https://name:pass@city.example/' }]},
+    {...importFixture, checked_at: '12/4 at 9pm'}, 'not json', ' '.repeat(16001)
+  ];
+  for(const data of cases) {
+    const f = setup();
+    previewBrief(f, data);
+    assert.equal(f.ui('nr-import-preview').hidden, true);
+    assert.equal(f.ui('nr-import-save').hidden, true);
+    f.app.inspect.saveImportedBrief();
+    assert.equal(f.data().stories.length, 0);
+  }
+});
+
+test('duplicate URL or same issuer and notice ID finds existing story rather than appending', () => {
+  const f = setup();
+  previewBrief(f);
+  f.app.inspect.saveImportedBrief();
+  for (const url of ['https://city.example/notices/100#top', 'https://city.example/another-location']) {
+    previewBrief(f, {...importFixture, sources: [{name:'City', url}]});
+    assert.match(f.ui('nr-import-status').textContent, /already exists/);
+    assert.equal(f.ui('nr-import-existing').hidden, false);
+    assert.equal(f.ui('nr-import-save').hidden, true);
+    f.app.inspect.saveImportedBrief();
+    assert.equal(f.data().stories.length, 1);
+  }
+});
+
+test('a changed paste, outside workspace update, or full storage cannot commit an import', () => {
+  const f = setup();
+  previewBrief(f);
+  f.ui('nr-import-text').value += ' ';
+  f.app.inspect.saveImportedBrief();
+  assert.equal(f.data().stories.length, 0);
+  previewBrief(f);
+  f.simulateOutsideSave({ stories: [notice], tasks: [] });
+  f.app.inspect.saveImportedBrief();
+  assert.equal(f.data().stories.length, 1);
+  previewBrief(f);
+  assert.match(f.ui('nr-import-status').textContent, /reload/);
+  const g = setup();
+  previewBrief(g);
+  g.failWrite();
+  g.app.inspect.saveImportedBrief();
+  assert.equal(g.data().stories.length, 0);
+  assert.equal(g.app.inspect.snapshot().stories.length, 0);
+  assert.match(g.ui('nr-import-status').textContent, /Could not save/);
+});
+
+test('imported content is shown as text and does not self-verify; approved brief still generates three drafts', () => {
+  const f = setup();
+  previewBrief(f, {...importFixture, headline: 'Example <em>headline</em>'});
+  assert.match(f.ui('nr-import-preview').innerHTML, /&lt;em&gt;headline&lt;\/em&gt;/);
+  f.app.inspect.saveImportedBrief();
+  const id = f.data().stories[0].id;
+  f.app.markNewsroomReady(id);
+  assert.equal(f.story(id).status, 'review');
+  f.story(id).confidence = 'verified';
+  f.app.markNewsroomReady(id);
+  f.app.sendStoryToDigest(id);
+  f.ui('nr-digest-approval').checked = true;
+  f.app.approveNewsroomDigest();
+  assert.deepEqual(Object.keys(f.data().briefings[0].channels), ['website','facebook','instagram']);
+});
