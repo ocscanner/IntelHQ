@@ -21,12 +21,17 @@
   const DEFAULT_DIGEST_TITLE = 'The Signal — Intelligence Brief';
   const CHANNEL_STATUS_LABELS = { draft: 'Draft', scheduled: 'Scheduled', published: 'Published', failed: 'Failed', held: 'Held', corrected: 'Corrected' };
 
+  let lastWorkspaceRaw = null;
+  let workspaceReadable = false;
   let state = loadState();
   let initialized = false;
   let focusTimer = null;
   let discoveryClustersCache = new Map();
   let currentDigestStoryIds = [];
   let singleStoryPreview = null;
+  const BRIEF_SCHEMA = 'ocscanner-story-brief-v1';
+  const BRIEF_MAX_CHARS = 16000;
+  let importPreview = null;
   let currentDistributionChannel = 'website';
 
   function emptyState() {
@@ -47,9 +52,16 @@
 
   function loadState() {
     try {
-      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      lastWorkspaceRaw = localStorage.getItem(STORAGE_KEY);
+      if (lastWorkspaceRaw === null) {
+        workspaceReadable = true;
+        return emptyState();
+      }
+      const parsed = JSON.parse(lastWorkspaceRaw);
       if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.tasks)) return emptyState();
-      return normalizeState(parsed);
+      const loaded = normalizeState(parsed);
+      workspaceReadable = true;
+      return loaded;
     } catch (error) {
       console.warn('[Newsroom] Could not read saved workspace:', error);
       return emptyState();
@@ -58,7 +70,10 @@
 
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const serialized = JSON.stringify(state);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      lastWorkspaceRaw = serialized;
+      workspaceReadable = true;
     } catch (error) {
       console.warn('[Newsroom] Could not save workspace:', error);
       setText('nr-copy-state', 'Workspace could not be saved. Export a backup before leaving.');
@@ -430,6 +445,198 @@
     return sources.map(entry => '<li>' + reviewSourceLink(entry) + '</li>').join('');
   }
 
+  function briefObject(value, allowed, label) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(label + ' must be an object.');
+    if (Object.keys(value).some(key => !allowed.includes(key))) {
+      throw new Error(label + ' contains an unsupported field. Paste an unmodified v1 brief.');
+    }
+  }
+
+  function briefText(value, label, max, optional = false) {
+    if (value === undefined && optional) return '';
+    if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
+      throw new Error(label + ' must be text between 1 and ' + max + ' characters.');
+    }
+    return value.trim();
+  }
+
+  function briefTextList(value, label, minimum) {
+    if (value === undefined && minimum === 0) return [];
+    if (!Array.isArray(value) || value.length < minimum || value.length > 12) {
+      throw new Error(label + ' must contain ' + minimum + ' to 12 entries.');
+    }
+    return value.map((item, index) => briefText(item, label + ' #' + (index + 1), 500));
+  }
+
+  function briefUrlKey(url) {
+    const value = safeExternalUrl(url);
+    if (!value) return '';
+    const parsed = new URL(value);
+    if (parsed.username || parsed.password) return '';
+    parsed.hash = '';
+    return parsed.href;
+  }
+
+  function parseImportedBrief(raw) {
+    if (typeof raw !== 'string' || raw.length > BRIEF_MAX_CHARS || !raw.trim()) {
+      throw new Error('Paste one brief, up to ' + BRIEF_MAX_CHARS.toLocaleString('en-US') + ' characters.');
+    }
+    let value;
+    // Accept a single exact JSON code fence from chat, not arbitrary surrounding text.
+    const input = raw.trim().replace(/^\x60{3}(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n\x60{3}$/i, '$1');
+    try { value = JSON.parse(input); } catch (error) { throw new Error('Paste one valid JSON brief.'); }
+    briefObject(value, ['schema', 'headline', 'desk', 'summary', 'facts', 'open_questions', 'sources',
+      'notice_id', 'area', 'effective_window', 'checked_at'], 'Brief');
+    if (value.schema !== BRIEF_SCHEMA) throw new Error('Use the ' + BRIEF_SCHEMA + ' format.');
+    const desk = briefText(value.desk, 'Desk', 40, true) || 'Orange County';
+    if (!TOPICS.includes(desk)) throw new Error('Pick an IntelHQ desk, such as Orange County or Weather.');
+    if (!Array.isArray(value.sources) || !value.sources.length || value.sources.length > 8) {
+      throw new Error('Include 1 to 8 named sources.');
+    }
+    const seen = new Set();
+    const sources = value.sources.map((source, index) => {
+      const label = 'Source #' + (index + 1);
+      briefObject(source, ['name', 'url'], label);
+      const name = briefText(source.name, label + ' name', 120);
+      const url = briefText(source.url, label + ' URL', 1200);
+      const key = briefUrlKey(url);
+      if (!key || !/^https?:\/\//i.test(url) || /[\s|]/.test(url) || /[\r\n|]/.test(name)) {
+        throw new Error(label + ' needs a source name and an HTTP(S) link without credentials.');
+      }
+      if (seen.has(key)) throw new Error(label + ' duplicates a source link in this brief.');
+      seen.add(key);
+      return { name, url: safeExternalUrl(url) };
+    });
+    const checkedAt = briefText(value.checked_at, 'Checked at', 40, true);
+    if (checkedAt && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})$/.test(checkedAt)
+        || !Number.isFinite(Date.parse(checkedAt)))) {
+      throw new Error('Use an ISO timestamp with a time zone for checked_at.');
+    }
+    return {
+      schema: BRIEF_SCHEMA,
+      headline: briefText(value.headline, 'Headline', 180), desk,
+      summary: briefText(value.summary, 'Summary', 1600),
+      facts: briefTextList(value.facts, 'Facts', 1),
+      openQuestions: briefTextList(value.open_questions, 'Open questions', 0), sources,
+      noticeId: briefText(value.notice_id, 'Notice ID', 120, true),
+      area: briefText(value.area, 'Area', 240, true),
+      effectiveWindow: briefText(value.effective_window, 'Effective window', 300, true), checkedAt
+    };
+  }
+
+  function briefNoticeKey(url, noticeId) {
+    const key = briefUrlKey(url);
+    return key && noticeId ? new URL(key).hostname.replace(/^www\./, '') + '|' + noticeId.trim().toLowerCase() : '';
+  }
+
+  function findImportedBriefDuplicate(brief) {
+    const url = briefUrlKey(brief.sources[0].url);
+    const notice = briefNoticeKey(brief.sources[0].url, brief.noticeId);
+    return state.stories.find(story => {
+      const originalUrl = story.importedBrief?.primaryUrl || story.source;
+      return briefUrlKey(originalUrl) === url || briefUrlKey(story.source) === url
+        || Boolean(notice && briefNoticeKey(originalUrl, story.importedBrief?.noticeId || '') === notice);
+    });
+  }
+
+  function isImportedBrief(story) {
+    return story.importedBrief?.schema === BRIEF_SCHEMA;
+  }
+
+  function importedBriefMetadata(data) {
+    return [['Notice ID', data.noticeId], ['Area', data.area], ['Effective window', data.effectiveWindow], ['Sources checked', data.checkedAt]]
+      .filter(([, value]) => value)
+      .map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + escapeHTML(value) + '</dd></div>').join('');
+  }
+
+  function resetBriefPreview(message = '') {
+    importPreview = null;
+    const box = document.getElementById('nr-import-preview');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+    ['nr-import-save', 'nr-import-existing'].forEach(id => {
+      const button = document.getElementById(id);
+      if (button) button.hidden = true;
+    });
+    setText('nr-import-status', message);
+  }
+
+  function previewImportedBrief(event) {
+    event.preventDefault();
+    resetBriefPreview();
+    const raw = document.getElementById('nr-import-text').value;
+    try {
+      const value = parseImportedBrief(raw);
+      const savedWorkspace = localStorage.getItem(STORAGE_KEY);
+      if (!workspaceReadable || savedWorkspace !== lastWorkspaceRaw) {
+        throw new Error('The saved workspace changed or could not be read. Copy the brief, then reload IntelHQ before importing.');
+      }
+      const duplicate = findImportedBriefDuplicate(value);
+      importPreview = { raw, value, savedWorkspace, duplicateId: duplicate?.id || '' };
+      const box = document.getElementById('nr-import-preview');
+      const meta = importedBriefMetadata(value);
+      box.innerHTML = '<h4>' + escapeHTML(value.headline) + '</h4><p>' + escapeHTML(value.summary)
+        + '</p>' + (meta ? '<dl class="nr-import-meta">' + meta + '</dl>' : '')
+        + '<h5>Facts to verify</h5><ul class="nr-review-list">' + value.facts.map(item => '<li>' + escapeHTML(item) + '</li>').join('')
+        + '</ul><h5>Sources</h5><ul class="nr-review-list">' + value.sources.map(source =>
+          '<li>' + reviewSourceLink(source.name + ' | ' + source.url) + '</li>').join('')
+        + '</ul><h5>Open questions</h5><p class="nr-review-facts">' + escapeHTML(value.openQuestions.join('\n') || 'None supplied.') + '</p>';
+      box.hidden = false;
+      document.getElementById('nr-import-save').hidden = Boolean(duplicate);
+      document.getElementById('nr-import-existing').hidden = !duplicate;
+      setText('nr-import-status', duplicate
+        ? 'A story with this source or notice ID already exists: ' + duplicate.title
+        : 'Preview only. Saving will add one Reported story to Needs Review.');
+    } catch (error) {
+      resetBriefPreview(error.message);
+    }
+  }
+
+  function openImportedBriefDuplicate() {
+    const text = document.getElementById('nr-import-text');
+    if (!importPreview?.duplicateId || text.value !== importPreview.raw || !getStory(importPreview.duplicateId)) return;
+    window.openNewsroomResearch(importPreview.duplicateId);
+  }
+
+  function saveImportedBrief() {
+    const field = document.getElementById('nr-import-text');
+    if (!importPreview || field.value !== importPreview.raw) {
+      resetBriefPreview('Preview the current text before saving.');
+      return;
+    }
+    const { value, savedWorkspace } = importPreview;
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== savedWorkspace) {
+        resetBriefPreview('The saved workspace changed. Copy this brief, reload IntelHQ, then preview it again.');
+        return;
+      }
+      if (findImportedBriefDuplicate(value)) {
+        previewImportedBrief({ preventDefault() {} });
+        return;
+      }
+      const now = new Date().toISOString();
+      const story = {
+        id: id(), title: value.headline, topic: value.desk, priority: 'routine', confidence: 'reported', status: 'review',
+        source: value.sources[0].url, notes: value.summary,
+        research: { thesis: '', known: value.facts.join('\n'), unknown: value.openQuestions.join('\n'), claims: '',
+          sources: value.sources.map(source => source.name + ' | ' + source.url).join('\n'), analysis: '' },
+        importedBrief: { schema: BRIEF_SCHEMA, noticeId: value.noticeId, area: value.area, effectiveWindow: value.effectiveWindow,
+          checkedAt: value.checkedAt, primaryUrl: value.sources[0].url },
+        createdAt: now, updatedAt: now
+      };
+      const next = { ...state, stories: [story, ...state.stories], selectedStoryId: story.id };
+      const serialized = JSON.stringify(next);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      lastWorkspaceRaw = serialized;
+      state = next;
+    } catch (error) {
+      setText('nr-import-status', 'Could not save. Nothing was added. Keep a copy of the brief and try again.');
+      return;
+    }
+    field.value = '';
+    resetBriefPreview('Saved to Needs Review. Check the sources and facts before marking the story Ready.');
+    renderAll();
+  }
+
   function renderReviewQueue() {
     const list = document.getElementById('nr-review-queue');
     if (!list) return;
@@ -439,6 +646,8 @@
       const research = story.research || {};
       const discovery = isDiscoveryStory(story);
       const confirmed = !discovery || story.discoveryConfirmation === discoveryEvidence(story);
+      const imported = isImportedBrief(story);
+      const meta = imported ? importedBriefMetadata(story.importedBrief) : '';
       const blockers = storyReadinessBlockers(story);
       const canConfirm = discovery && !confirmed && !storyReadinessBlockers(story, { skipDiscoveryConfirmation: true }).length;
       const facts = lines(research.known);
@@ -451,13 +660,14 @@
       return `
         <article class="nr-story-card nr-editor-card" data-priority="${escapeHTML(story.priority)}">
           <div class="nr-story-head"><div>
-            <div class="nr-story-meta">${discovery ? 'Discovery' : 'Manual'} · ${escapeHTML(story.topic)} · ${escapeHTML(story.status === 'ready' && blockers.length ? 'Needs recheck' : STATUS_LABELS[story.status])}</div>
+            <div class="nr-story-meta">${discovery ? 'Discovery' : imported ? 'Imported' : 'Manual'} · ${escapeHTML(story.topic)} · ${escapeHTML(story.status === 'ready' && blockers.length ? 'Needs recheck' : STATUS_LABELS[story.status])}</div>
             <h4>${escapeHTML(story.title)}</h4>
           </div></div>
           <p class="nr-story-meta">Lead source: ${reviewSourceLink(sourceLinesForStory(story)[0])} · ${escapeHTML(badge)}</p>
           <details class="nr-review-details">
             <summary>Review facts and sources</summary>
-            <h5>Facts and notes</h5>
+            ${meta ? '<dl class="nr-import-meta">' + meta + '</dl>' : ''}
+            <h5>${imported && story.confidence === 'reported' ? 'Facts to verify' : 'Facts and notes'}</h5>
             <p class="nr-review-facts">${escapeHTML(facts.join('\n') || notes || 'No confirmed facts recorded.')}</p>
             <h5>Sources</h5><ul class="nr-review-list">${renderReviewSources(story)}</ul>
             <h5>Open questions</h5>
@@ -1740,6 +1950,10 @@
     initialized = true;
     document.querySelectorAll('.nr-tab').forEach(tab => tab.addEventListener('click', () => window.setNewsroomView(tab.dataset.nrView)));
     document.getElementById('nr-capture-form')?.addEventListener('submit', captureStory);
+    document.getElementById('nr-brief-import-form')?.addEventListener('submit', previewImportedBrief);
+    document.getElementById('nr-import-text')?.addEventListener('input', () => resetBriefPreview());
+    document.getElementById('nr-import-save')?.addEventListener('click', saveImportedBrief);
+    document.getElementById('nr-import-existing')?.addEventListener('click', openImportedBriefDuplicate);
     document.getElementById('nr-dossier-form')?.addEventListener('submit', saveDossier);
     document.getElementById('nr-task-form')?.addEventListener('submit', addTask);
     document.getElementById('nr-review-form')?.addEventListener('submit', saveReview);
