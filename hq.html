@@ -34,6 +34,7 @@
 <link rel="stylesheet" href="global-intel.css?v=20261129g">
 <style>
 #nr-digest-story-wrap[hidden], #nr-digest-scope-wrap[hidden], #nr-digest-legacy-download[hidden],
+#nr-distribution-empty[hidden], #nr-single-story-edit-note[hidden],
 #nr-channel-tabs button[hidden], #nr-channel-visual-wrap[hidden],
 #nr-channel-schedule-wrap[hidden], #nr-channel-schedule-button[hidden] { display: none; }
 </style>
@@ -489,6 +490,7 @@
           <label id="nr-digest-scope-wrap">Queue stories<select id="nr-digest-scope"><option value="ready">Ready to publish only</option><option value="verified">Corroborated + verified working files</option><option value="active">All active stories</option></select></label>
         </div>
         <label id="nr-digest-story-wrap" hidden>Single story<select id="nr-digest-story"><option value="">Choose a story</option></select></label>
+        <p class="nr-help" id="nr-single-story-edit-note" hidden>Fix shared facts in the story’s Research File, then regenerate. Edits to the article preview do not update social drafts.</p>
         <label>Editor's opening<textarea id="nr-digest-opening" rows="4" placeholder="Optional opening paragraph. Leave blank and IntelHQ will write a clean introduction from the selected queue stories."></textarea></label>
         <div class="nr-article-recipe">
           <strong>Article recipe</strong>
@@ -1472,7 +1474,7 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261204-editorial1"></script>
+<script src="newsroom.js?v=20261204-editorial2"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
 <script src="briefing.js?v=20261130p0b2"></script>
