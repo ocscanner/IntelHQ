@@ -538,10 +538,23 @@
   }
 
   function sourceLinesForStory(story) {
-    const values = [];
-    if (story.source) values.push(story.source.trim());
-    lines(story.research && story.research.sources).forEach(value => values.push(value));
-    return [...new Set(values.filter(Boolean))];
+    const values = [String(story.source || '').trim(), ...lines(story.research?.sources)].filter(Boolean);
+    const unique = new Map();
+    for (const entry of values) {
+      const match = entry.match(/https?:\/\/[^\s|]+/i);
+      const url = match ? safeExternalUrl(match[0]) : '';
+      let key = 'text:' + entry;
+      if (url) {
+        const normalized = new URL(url);
+        normalized.hash = '';
+        key = 'url:' + normalized.href;
+      }
+      const saved = unique.get(key);
+      const named = (value) => value.includes('|') && !/^https?:\/\//i.test(value.split('|')[0].trim());
+      // Keep the first source's position, but prefer its attribution over a bare URL.
+      if (!saved || (url && !named(saved) && named(entry))) unique.set(key, entry);
+    }
+    return [...unique.values()];
   }
 
   function renderDossiers() {
