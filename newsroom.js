@@ -754,7 +754,9 @@
     const watchItems = format === 'incident' ? [] : selected.flatMap(story => lines(story.research && story.research.unknown)).map(cleanSentence).filter(Boolean);
     const closing = watchItems.length
       ? 'OC Scanner will continue watching for ' + watchItems.slice(0, 4).map(item => item.replace(/[.]$/, '').replace(/^./, char => char.toLowerCase())).join('; ') + '.'
-      : 'OC Scanner will continue monitoring official updates and independently corroborated reporting as these stories develop.';
+      : format === 'incident'
+        ? 'OC Scanner will continue monitoring official updates as this story develops.'
+        : 'OC Scanner will continue monitoring official updates and independently corroborated reporting as these stories develop.';
     const body = format === 'incident' && selected[0]
       ? [introduction, '', ...storyArticleParagraphs({ ...selected[0], notes: lines(selected[0].research?.known).length ? '' : selected[0].notes, research: { known: selected[0].research?.known } }).filter(paragraph => paragraph !== introduction).flatMap(paragraph => [paragraph, '']), sourceMarkdown(selected[0]).length ? '*Sources: ' + sourceMarkdown(selected[0]).join('; ') + '. Reporting status: ' + (CONFIDENCE_LABELS[selected[0].confidence] || selected[0].confidence) + '.*' : '', '', '## What happens next', '', closing]
       : [introduction, '', ...selected.map(digestStorySection), '## What we’re watching next', '', closing];
@@ -768,7 +770,7 @@
         'date: ' + publishedDate,
         'tag: "' + frontMatterValue(tag) + '"',
         'author: "OC Scanner"',
-        'excerpt: "' + frontMatterValue(format === 'incident' && selected[0] ? clipText(singleStoryLead(selected[0]), 165) : articleExcerpt(selected)) + '"',
+        'excerpt: "' + frontMatterValue(format === 'incident' && selected[0] ? clipAtWord(singleStoryLead(selected[0]), 165) : articleExcerpt(selected)) + '"',
         '---',
         '',
         '# ' + finalTitle,
@@ -839,6 +841,15 @@
     return text.slice(0, Math.max(0, length - 1)).trimEnd() + '…';
   }
 
+  function clipAtWord(value, length) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    if (text.length <= length) return text;
+    const limit = length - 1;
+    const preview = text.slice(0, limit);
+    const boundary = /\s/.test(text[limit]) ? limit : preview.lastIndexOf(' ');
+    return boundary > 0 ? preview.slice(0, boundary).trimEnd() + '…' : '…';
+  }
+
   function storySummary(story) {
     return clipText((story.research && story.research.thesis) || story.notes || (CONFIDENCE_LABELS[story.confidence] + ' reporting file.'), 220);
   }
@@ -869,9 +880,14 @@
     const articleBody = body
       .replace(/^---\s*\n[\s\S]*?\n---[ \t]*\n?/, '').trimStart()
       .replace(/^# [^\n]+\n+/, '')
-      .replace(/^\*Incident Report · [^\n]* · By OC Scanner\*\n+/, '').trim();
+      .replace(/^\*Incident Report · [^\n]* · By OC Scanner\*\n+/, '')
+      .replace(/^\s*---[ \t]*$/gm, '')
+      .replace(/^#{1,6}[ \t]+/gm, '')
+      .replace(/^\*((?:Sources: |OC Scanner is independent)[^\n]+)\*$/gm, '$1')
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
+      .replace(/\n{3,}/g, '\n\n').trim();
     const lead = singleStoryLead(story);
-    const excerpt = clipText(lead, 165);
+    const excerpt = clipAtWord(lead, 165);
     const sources = singleStorySources(story);
     const verification = CONFIDENCE_LABELS[story.confidence];
     const credits = [...new Set(sources.map(source => {
@@ -896,6 +912,8 @@
     if (!picker || !wrap || !format) return;
     const single = format.value === 'incident';
     wrap.hidden = !single;
+    const editNote = document.getElementById('nr-single-story-edit-note');
+    if (editNote) editNote.hidden = !single;
     if (scopeWrap) scopeWrap.hidden = single;
     const legacyDownload = document.getElementById('nr-digest-legacy-download');
     if (legacyDownload) legacyDownload.hidden = single;
@@ -1079,8 +1097,10 @@
     const copyNote = document.getElementById('nr-channel-copy-note');
     if (copyNote) copyNote.textContent = single
       ? (currentDistributionChannel === 'website'
-        ? 'Paste the headline, excerpt, and article body into their fields in Command Center. Review formatting and links before publishing.'
-        : 'Review for this platform before posting. Copy only copies the draft, not the visual notes.')
+        ? 'In Command Center, paste the headline, excerpt (Summary), and body separately. Add or check links in the Sources fields before publishing.'
+        : currentDistributionChannel === 'facebook'
+          ? 'Review before posting. Add the final OCScanner.media article link once it is live.'
+          : 'Review before posting. Copy only copies the caption, not the internal visual notes.')
       : '';
     ['nr-channel-schedule-wrap', 'nr-channel-schedule-button'].forEach(id => {
       const element = document.getElementById(id);
@@ -1396,7 +1416,7 @@
   window.downloadDistributionDraft = function () {
     const saved = persistDistributionEditor(false);
     if (!saved) return;
-    const extension = currentDistributionChannel === 'website' ? 'md' : 'txt';
+    const extension = currentDistributionChannel === 'website' && saved.briefing.packageKind !== SINGLE_STORY_PACKAGE ? 'md' : 'txt';
     const filename = saved.briefing.publicationId.toLowerCase() + '-' + currentDistributionChannel + '.' + extension;
     const blob = new Blob([saved.channelData.content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
