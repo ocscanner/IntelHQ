@@ -10,7 +10,7 @@ const { test } = require('node:test');
 const root = process.env.INTELHQ_TEST_ROOT || join(__dirname, '..');
 const html = readFileSync(join(root, 'hq.html'), 'utf8');
 const js = readFileSync(join(root, 'newsroom.js'), 'utf8').replace(/\}\)\(\);\s*$/,
-  'globalThis.inspect = { normalizeState, reviewQueueStories, captureStory, snapshot: () => state };})();');
+  'globalThis.inspect = { normalizeState, reviewQueueStories, captureStory, sourceLinesForStory, buildPublishReadyArticle, snapshot: () => state };})();');
 const key = 'intelHQ-newsroom-v1';
 
 const notice = {
@@ -162,6 +162,26 @@ if (process.env.INTELHQ_COMPAT_ONLY !== '1') {
     f.app.updateNewsroomStoryStatus(notice.id, 'researching');
     assert.equal(f.app.inspect.reviewQueueStories().length, 0);
     assert.equal(f.data().stories[0].status, 'researching');
+  });
+
+  test('same source URL is counted and cited once, with its recorded attribution', () => {
+    const f = setup();
+    const story = { ...notice, source: 'https://city.example/notice#top',
+      research: { ...notice.research,
+        sources: 'City Public Works | https://city.example/notice\nRoad agency | https://roads.example/alert\nCity Public Works | https://city.example/notice?rev=2' } };
+    const sources = f.app.inspect.sourceLinesForStory(story);
+    assert.equal(sources.length, 3);
+    assert.equal(sources[0], 'City Public Works | https://city.example/notice');
+    const article = f.app.inspect.buildPublishReadyArticle(story.title, 'incident', '', [story]);
+    assert.equal((article.markdown.match(/\]\(https:\/\/city\.example\/notice\)/g) || []).length, 1);
+    assert.match(article.markdown, /\[City Public Works\]/);
+    assert.match(article.markdown, /\?rev=2/);
+  });
+
+  test('the mobile compact mode is newsroom-only and Backup and Restore remain available', () => {
+    assert.match(html, /@media \(max-width: 640px\) \{\s+body:has\(#panel-newsroom\.active\) #global-ticker/);
+    assert.match(html, /<summary>More<\/summary>[\s\S]*?exportNewsroomData\(\)[\s\S]*?id="nr-import-file"/);
+    assert.match(html, /nr-capture-shortcut/);
   });
 
   test('new weekly roundups still use original channels', () => {
