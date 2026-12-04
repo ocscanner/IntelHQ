@@ -276,7 +276,7 @@
     const candidates = clusters.filter(cluster => !cluster.trackedStory).length;
     const needsReview = reviewQueueStories().length;
     const verified = state.stories.filter(story => story.confidence === 'verified').length;
-    const ready = state.stories.filter(story => story.status === 'ready').length;
+    const ready = state.stories.filter(story => !storyReadinessBlockers(story, { requireReady: true }).length).length;
     const openTasks = state.tasks.filter(task => !task.done).length;
     setText('nr-kpi-active', active);
     setText('nr-kpi-candidates', candidates);
@@ -291,10 +291,12 @@
 
   function reviewQueueStories() {
     return sortStories(state.stories.filter(story => {
-      if (story.status === 'published') return false;
       if (story.status === 'review') return true;
-      if (['ready', 'drafting'].includes(story.status) && !['corroborated', 'verified'].includes(story.confidence)) return true;
-      return ['reported', 'developing'].includes(story.confidence) && story.status !== 'inbox';
+      if (story.status !== 'ready') return false;
+      if (storyReadinessBlockers(story).length) return true;
+      return !state.briefings.some(briefing => briefing.packageKind === SINGLE_STORY_PACKAGE
+        && briefing.storyIds.includes(story.id)
+        && Date.parse(briefing.approvedAt) >= Date.parse(story.updatedAt));
     }));
   }
 
@@ -389,16 +391,43 @@
     }).join('');
   }
 
-  function reviewCompletion(story) {
-    const research = story.research || {};
-    const checks = [
-      sourceLinesForStory(story).length > 0,
-      lines(research.known).length > 0,
-      ['corroborated', 'verified'].includes(story.confidence),
-      Boolean(research.analysis),
-      Boolean(story.title && story.title.length > 12)
-    ];
-    return { complete: checks.filter(Boolean).length, total: checks.length };
+  function isDiscoveryStory(story) {
+    return Array.isArray(story.discoveryIds) && story.discoveryIds.length > 0;
+  }
+
+  function discoveryEvidence(story) {
+    const r = story.research || {};
+    return JSON.stringify([story.title, story.topic, story.confidence, story.notes, r.known, r.unknown,
+      r.claims, r.thesis, r.analysis, sourceLinesForStory(story)]);
+  }
+
+  function storyReadinessBlockers(story, { requireReady = false, skipDiscoveryConfirmation = false } = {}) {
+    const blockers = [];
+    const discovery = isDiscoveryStory(story);
+    if (requireReady && story.status !== 'ready') blockers.push('Mark the story Ready.');
+    if (!sourceLinesForStory(story).length) blockers.push('Add a source.');
+    if (!['corroborated', 'verified'].includes(story.confidence)) blockers.push('Set verification to Corroborated or Verified after checking the reporting.');
+    if (!hasSubstantiveStoryContent(story)) blockers.push(discovery ? 'Add confirmed facts in Research Files.' : 'Add a source summary or confirmed facts.');
+    if (discovery && !skipDiscoveryConfirmation && story.discoveryConfirmation !== discoveryEvidence(story)) {
+      blockers.push('Confirm the Discovery sources and facts yourself.');
+    }
+    return blockers;
+  }
+
+  function reviewSourceLink(entry) {
+    if (!entry) return 'No source logged.';
+    const match = entry.match(/https?:\/\/[^\s|]+/i);
+    const url = match ? safeExternalUrl(match[0]) : '';
+    const label = (entry.includes('|') ? entry.split('|')[0].trim() : '') || (url ? new URL(url).hostname : entry);
+    return url
+      ? '<a href="' + escapeHTML(url) + '" target="_blank" rel="noopener noreferrer">' + escapeHTML(label) + '</a>'
+      : escapeHTML(label);
+  }
+
+  function renderReviewSources(story) {
+    const sources = sourceLinesForStory(story);
+    if (!sources.length) return '<li>No source logged.</li>';
+    return sources.map(entry => '<li>' + reviewSourceLink(entry) + '</li>').join('');
   }
 
   function renderReviewQueue() {
@@ -407,21 +436,44 @@
     const stories = reviewQueueStories();
     setText('nr-review-queue-count', stories.length + (stories.length === 1 ? ' story' : ' stories'));
     list.innerHTML = stories.length ? stories.map(story => {
-      const progress = reviewCompletion(story);
-      const mayApprove = sourceLinesForStory(story).length > 0 && ['corroborated', 'verified'].includes(story.confidence);
+      const research = story.research || {};
+      const discovery = isDiscoveryStory(story);
+      const confirmed = !discovery || story.discoveryConfirmation === discoveryEvidence(story);
+      const blockers = storyReadinessBlockers(story);
+      const canConfirm = discovery && !confirmed && !storyReadinessBlockers(story, { skipDiscoveryConfirmation: true }).length;
+      const facts = lines(research.known);
+      const notes = discovery ? '' : story.notes;
+      const sourceCount = sourceLinesForStory(story).length;
+      const badge = discovery && !confirmed
+        ? sourceCount + ' logged source' + (sourceCount === 1 ? '' : 's') + ' · not confirmed by you'
+        : (CONFIDENCE_LABELS[story.confidence] || story.confidence);
+      const issueList = blockers.length ? '<ul class="nr-review-list">' + blockers.map(reason => '<li>' + escapeHTML(reason) + '</li>').join('') + '</ul>' : '';
       return `
-        <article class="nr-story-card" data-priority="${escapeHTML(story.priority)}">
-          <div class="nr-story-head">
-            <div><div class="nr-story-meta">${escapeHTML(story.topic)} · ${escapeHTML(STATUS_LABELS[story.status] || story.status)}</div><h4>${escapeHTML(story.title)}</h4></div>
-            <span class="nr-badge" data-confidence="${escapeHTML(story.confidence)}">${escapeHTML(CONFIDENCE_LABELS[story.confidence] || story.confidence)}</span>
-          </div>
-          <p class="nr-story-notes">Review readiness: ${progress.complete}/${progress.total} core checks complete. ${sourceLinesForStory(story).length} source${sourceLinesForStory(story).length === 1 ? '' : 's'} logged.</p>
-          <div class="nr-story-footer">
-            <span class="nr-story-meta">${mayApprove ? 'Eligible to move to Ready' : 'Add evidence or corroboration before approval'}</span>
-            <div class="nr-story-actions"><button type="button" onclick="openNewsroomResearch('${story.id}')">Open research</button>${mayApprove ? `<button type="button" onclick="markNewsroomReady('${story.id}')">Mark ready</button>` : ''}</div>
+        <article class="nr-story-card nr-editor-card" data-priority="${escapeHTML(story.priority)}">
+          <div class="nr-story-head"><div>
+            <div class="nr-story-meta">${discovery ? 'Discovery' : 'Manual'} · ${escapeHTML(story.topic)} · ${escapeHTML(story.status === 'ready' && blockers.length ? 'Needs recheck' : STATUS_LABELS[story.status])}</div>
+            <h4>${escapeHTML(story.title)}</h4>
+          </div></div>
+          <p class="nr-story-meta">Lead source: ${reviewSourceLink(sourceLinesForStory(story)[0])} · ${escapeHTML(badge)}</p>
+          <details class="nr-review-details">
+            <summary>Review facts and sources</summary>
+            <h5>Facts and notes</h5>
+            <p class="nr-review-facts">${escapeHTML(facts.join('\n') || notes || 'No confirmed facts recorded.')}</p>
+            <h5>Sources</h5><ul class="nr-review-list">${renderReviewSources(story)}</ul>
+            <h5>Open questions</h5>
+            <p class="nr-review-facts">${escapeHTML(research.unknown || 'None recorded.')}</p>
+          </details>
+          ${issueList}
+          <div class="nr-story-actions">
+            <button type="button" onclick="openNewsroomResearch('${story.id}')">Edit research</button>
+            <button type="button" onclick="updateNewsroomStoryStatus('${story.id}','researching')">Back to Research</button>
+            ${canConfirm ? `<button type="button" onclick="confirmNewsroomDiscovery('${story.id}')">Confirm sources and facts</button>` : ''}
+            ${!blockers.length ? story.status === 'ready'
+              ? `<button type="button" onclick="sendStoryToDigest('${story.id}')">Preview &amp; create drafts</button>`
+              : `<button type="button" onclick="markNewsroomReady('${story.id}')">Mark Ready</button>` : ''}
           </div>
         </article>`;
-    }).join('') : emptyMessage('Review queue is clear', 'Stories enter this queue when they reach review or need corroboration before publishing.');
+    }).join('') : emptyMessage('Nothing needs review', 'Move a brief to Review in Story Queue, or track a candidate in Discovery Inbox.');
   }
 
   function renderReviewHistory() {
@@ -486,10 +538,23 @@
   }
 
   function sourceLinesForStory(story) {
-    const values = [];
-    if (story.source) values.push(story.source.trim());
-    lines(story.research && story.research.sources).forEach(value => values.push(value));
-    return [...new Set(values.filter(Boolean))];
+    const values = [String(story.source || '').trim(), ...lines(story.research?.sources)].filter(Boolean);
+    const unique = new Map();
+    for (const entry of values) {
+      const match = entry.match(/https?:\/\/[^\s|]+/i);
+      const url = match ? safeExternalUrl(match[0]) : '';
+      let key = 'text:' + entry;
+      if (url) {
+        const normalized = new URL(url);
+        normalized.hash = '';
+        key = 'url:' + normalized.href;
+      }
+      const saved = unique.get(key);
+      const named = (value) => value.includes('|') && !/^https?:\/\//i.test(value.split('|')[0].trim());
+      // Keep the first source's position, but prefer its attribution over a bare URL.
+      if (!saved || (url && !named(saved) && named(entry))) unique.set(key, entry);
+    }
+    return [...unique.values()];
   }
 
   function renderDossiers() {
@@ -592,10 +657,13 @@
       createdAt: now,
       updatedAt: now
     };
+    const blockers = story.status === 'ready' ? storyReadinessBlockers(story) : [];
+    if (blockers.length) story.status = 'review';
     state.stories.unshift(story);
     state.selectedStoryId = story.id;
     saveState();
     event.target.reset();
+    setText('nr-capture-feedback', blockers.length ? 'Saved to Review. ' + blockers.join(' ') : 'Story saved.');
     document.getElementById('nr-story-topic').value = 'Orange County';
     document.getElementById('nr-story-priority').value = 'routine';
     document.getElementById('nr-story-confidence').value = 'reported';
@@ -621,10 +689,12 @@
       sources: document.getElementById('nr-dossier-sources').value.trim(),
       analysis: document.getElementById('nr-dossier-analysis').value.trim()
     };
+    const blockers = story.status === 'ready' ? storyReadinessBlockers(story) : [];
+    if (blockers.length) story.status = 'review';
     story.updatedAt = new Date().toISOString();
     saveState();
     renderAll();
-    setText('nr-dossier-updated', 'Saved ' + timestamp(story.updatedAt));
+    setText('nr-dossier-updated', blockers.length ? 'Saved to Review. ' + blockers.join(' ') : 'Saved ' + timestamp(story.updatedAt));
   }
 
   function addTask(event) {
@@ -712,7 +782,8 @@
 
   function hasSubstantiveStoryContent(story) {
     const research = story.research || {};
-    return Boolean(String(story.notes || '').trim() || String(research.thesis || '').trim() || lines(research.known).length || String(research.analysis || '').trim());
+    // Discovery notes are generated bookkeeping, not reporting.
+    return lines(research.known).length > 0 || (!isDiscoveryStory(story) && Boolean(String(story.notes || '').trim()));
   }
 
   function digestStorySection(story) {
@@ -1191,7 +1262,7 @@
       topic: primary.topic || cluster.topics[0] || 'Other',
       priority: cluster.score >= 80 ? 'urgent' : cluster.score >= 55 ? 'watch' : 'routine',
       confidence: cluster.sources.length >= 2 ? 'corroborated' : 'reported',
-      status: 'researching',
+      status: 'review',
       source: primary.url || '',
       notes: 'Discovered by IntelHQ from ' + cluster.items.length + ' signal' + (cluster.items.length === 1 ? '' : 's') + ' across ' + cluster.sources.length + ' source' + (cluster.sources.length === 1 ? '' : 's') + '. Discovery score: ' + cluster.score + '/100.',
       research: {
@@ -1225,13 +1296,19 @@
     renderDiscovery();
   };
 
-  window.markNewsroomReady = function (storyId) {
+  window.confirmNewsroomDiscovery = function (storyId) {
     const story = getStory(storyId);
-    if (!story || !sourceLinesForStory(story).length || !['corroborated', 'verified'].includes(story.confidence)) return;
-    story.status = 'ready';
+    if (!story || story.status === 'published' || !isDiscoveryStory(story)
+      || storyReadinessBlockers(story, { skipDiscoveryConfirmation: true }).length) return;
+    if (!window.confirm('Confirm you checked the original sources and the recorded facts. A source count alone is not verification.')) return;
+    story.discoveryConfirmation = discoveryEvidence(story);
     story.updatedAt = new Date().toISOString();
     saveState();
     renderAll();
+  };
+
+  window.markNewsroomReady = function (storyId) {
+    window.updateNewsroomStoryStatus(storyId, 'ready');
   };
 
   window.generateNewsroomDigest = function () {
@@ -1266,11 +1343,12 @@
         ? 'Article formatted. ' + thinStories.length + ' stor' + (thinStories.length === 1 ? 'y needs' : 'ies need') + ' more notes or confirmed facts for a complete draft.'
         : 'Publish-ready article generated from your Queue reporting.'
       : 'No matching stories. Change the Queue filter or update story status.');
-    const releaseReady = article.stories.length > 0 && article.stories.every(story => story.status === 'ready' && ['corroborated', 'verified'].includes(story.confidence) && sourceLinesForStory(story).length > 0) && !thinStories.length;
+    const blockers = [...new Set(article.stories.flatMap(story => storyReadinessBlockers(story, { requireReady: true })))];
+    const releaseReady = article.stories.length > 0 && !blockers.length;
     setText('nr-digest-readiness', releaseReady
       ? article.stories.length + ' ready stor' + (article.stories.length === 1 ? 'y' : 'ies') + ' passed the release gate. Review the formatted article, then complete the human confirmation.'
       : article.stories.length
-        ? 'Working draft only: each story needs substantive notes or confirmed facts, a source, Ready status, and corroborated or verified reporting.'
+        ? 'Working draft only. ' + blockers.join(' ')
         : 'No eligible stories are included. Move a sourced, corroborated or verified story to Ready first.');
     const approval = document.getElementById('nr-digest-approval');
     if (approval) approval.checked = false;
@@ -1301,13 +1379,14 @@
       setText('nr-copy-state', 'Generate and review the selected story again before creating its drafts.');
       return;
     }
-    const eligible = stories.length > 0 && stories.every(story => story.status === 'ready' && ['corroborated', 'verified'].includes(story.confidence) && sourceLinesForStory(story).length > 0 && hasSubstantiveStoryContent(story));
+    const blockers = [...new Set(stories.flatMap(story => storyReadinessBlockers(story, { requireReady: true })))];
+    const eligible = stories.length > 0 && stories.length === currentDigestStoryIds.length && !blockers.length;
     if (!output) {
       setText('nr-copy-state', 'Generate and review a briefing before approval.');
       return;
     }
     if (!eligible) {
-      setText('nr-copy-state', 'Approval blocked: use a ready-only briefing with sourced, corroborated or verified stories.');
+      setText('nr-copy-state', 'Approval blocked. ' + (blockers.join(' ') || 'Regenerate and review the article.'));
       return;
     }
     if (!confirmed) {
@@ -1517,7 +1596,7 @@
 
   window.setNewsroomView = function (view) {
     const valid = ['overview', 'discovery', 'queue', 'research', 'reviews', 'planner', 'digest', 'distribution'];
-    const target = valid.includes(view) ? view : 'overview';
+    const target = valid.includes(view) ? view : 'reviews';
     document.querySelectorAll('.nr-view').forEach(element => element.classList.toggle('active', element.id === 'nr-view-' + target));
     document.querySelectorAll('.nr-tab').forEach(element => element.classList.toggle('active', element.dataset.nrView === target));
     if (target === 'queue') renderStoryQueue();
@@ -1549,7 +1628,17 @@
 
   window.updateNewsroomStoryStatus = function (storyId, status) {
     const story = getStory(storyId);
-    if (!story || !STATUS_LABELS[status]) return;
+    if (!story || !Object.hasOwn(STATUS_LABELS, status)) return;
+    const blockers = status === 'ready' ? storyReadinessBlockers(story) : [];
+    if (blockers.length) {
+      renderStoryQueue();
+      const message = 'Not marked Ready. ' + blockers.join(' ');
+      setText('nr-story-feedback', message);
+      setText('nr-review-feedback', message);
+      return;
+    }
+    setText('nr-story-feedback', '');
+    setText('nr-review-feedback', '');
     story.status = status;
     story.updatedAt = new Date().toISOString();
     saveState();

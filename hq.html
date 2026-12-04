@@ -37,6 +37,27 @@
 #nr-distribution-empty[hidden], #nr-single-story-edit-note[hidden],
 #nr-channel-tabs button[hidden], #nr-channel-visual-wrap[hidden],
 #nr-channel-schedule-wrap[hidden], #nr-channel-schedule-button[hidden] { display: none; }
+.nr-editor-nav { flex-wrap: wrap; overflow: visible; }
+.nr-more summary, .nr-review-details summary { cursor: pointer; }
+.nr-more summary { padding: 8px 10px; }
+.nr-more-options { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.nr-editor-card { overflow-wrap: anywhere; }
+.nr-editor-card .nr-story-actions { flex-wrap: wrap; }
+.nr-review-facts { white-space: pre-line; margin: 5px 0 10px; }
+.nr-review-list { padding-inline-start: 20px; margin: 6px 0; }
+@media (max-width: 640px) {
+  body:has(#panel-newsroom.active) #global-ticker,
+  body:has(#panel-newsroom.active) #global-market { display: none; }
+  #panel-newsroom .nr-hero {
+    flex-direction: row; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 8px 10px; margin-bottom: 6px; min-height: 0;
+  }
+  #panel-newsroom .nr-hero .nr-eyebrow, #panel-newsroom .nr-hero p { display: none; }
+  #panel-newsroom .nr-hero h2 { font-size: 1.1rem; margin: 0; }
+  #panel-newsroom .nr-hero-actions { width: auto; flex: 0 0 auto; }
+  #panel-newsroom .nr-capture-shortcut { font-size: .68rem; white-space: nowrap; padding: 8px; min-height: 40px; }
+  #panel-newsroom .nr-editor-nav { margin-bottom: 6px; }
+}
 </style>
 </head>
 <body>
@@ -82,11 +103,10 @@
   <div class="ngroup" data-g="desk">
     <button class="ngbtn" onclick="toggleGroup('desk')">🗂 Newsroom <span class="ngcaret">▾</span></button>
     <div class="ngmenu" id="ngmenu-desk">
-      <button class="ngitem" data-p="newsroom" data-view="overview">⌂ Command Desk</button>
+      <button class="ngitem" data-p="newsroom" data-view="reviews">◎ Needs Review</button>
       <button class="ngitem" data-p="newsroom" data-view="discovery">⌁ Discovery Inbox</button>
       <button class="ngitem" data-p="newsroom" data-view="queue">▤ Story Queue</button>
       <button class="ngitem" data-p="newsroom" data-view="research">⌕ Research Files</button>
-      <button class="ngitem" data-p="newsroom" data-view="reviews">◎ Review Queue</button>
       <button class="ngitem" data-p="newsroom" data-view="planner">✓ Planner &amp; Review</button>
       <button class="ngitem" data-p="newsroom" data-view="digest">✦ Digest Builder</button>
       <button class="ngitem" data-p="newsroom" data-view="distribution">⇗ Distribution Studio</button>
@@ -299,33 +319,38 @@
     <div>
       <div class="nr-eyebrow">INTELHQ DESK · DEVICE-LOCAL WORKSPACE</div>
       <h2>Newsroom Command Center</h2>
-      <p>Capture signals, verify claims, organize reporting, and turn approved intelligence into a publish-ready briefing.</p>
+      <p>Review the reporting, then prepare drafts. Nothing posts automatically.</p>
     </div>
     <div class="nr-hero-actions">
-      <button class="nr-btn nr-btn-quiet" type="button" onclick="exportNewsroomData()">⇩ Backup</button>
-      <label class="nr-btn nr-btn-quiet nr-import">⇧ Restore<input id="nr-import-file" type="file" accept="application/json" onchange="importNewsroomData(event)"></label>
-      <button class="nr-btn nr-btn-primary" type="button" onclick="setNewsroomView('queue');focusNewsroomCapture()">＋ Capture Intel</button>
+      <button class="nr-btn nr-btn-primary nr-capture-shortcut" type="button" onclick="setNewsroomView('queue');focusNewsroomCapture()">＋ Capture Intel</button>
     </div>
   </section>
 
-  <nav class="nr-tabs" aria-label="Newsroom sections">
-    <button class="nr-tab active" data-nr-view="overview" type="button">Command Desk</button>
-    <button class="nr-tab" data-nr-view="discovery" type="button">Discovery Inbox</button>
-    <button class="nr-tab" data-nr-view="queue" type="button">Story Queue</button>
-    <button class="nr-tab" data-nr-view="research" type="button">Research Files</button>
-    <button class="nr-tab" data-nr-view="reviews" type="button">Review Queue</button>
-    <button class="nr-tab" data-nr-view="planner" type="button">Planner &amp; Review</button>
-    <button class="nr-tab" data-nr-view="digest" type="button">Digest Builder</button>
-    <button class="nr-tab" data-nr-view="distribution" type="button">Distribution Studio</button>
+  <nav class="nr-tabs nr-editor-nav" aria-label="Newsroom sections">
+    <button class="nr-tab active" data-nr-view="reviews" type="button">Needs Review</button>
+    <button class="nr-tab" data-nr-view="distribution" type="button">Drafts</button>
+    <details class="nr-more">
+      <summary>More</summary>
+      <div class="nr-more-options">
+        <button class="nr-tab" data-nr-view="queue" type="button">Story Queue</button>
+        <button class="nr-tab" data-nr-view="discovery" type="button">Discovery Inbox</button>
+        <button class="nr-tab" data-nr-view="research" type="button">Research Files</button>
+        <button class="nr-tab" data-nr-view="digest" type="button">Digest Builder</button>
+        <button class="nr-tab" data-nr-view="planner" type="button">Planner &amp; Review</button>
+        <button class="nr-tab" data-nr-view="overview" type="button">Command Desk</button>
+        <button class="nr-btn nr-btn-quiet" type="button" onclick="exportNewsroomData()">⇩ Backup</button>
+        <label class="nr-btn nr-btn-quiet nr-import">⇧ Restore<input id="nr-import-file" type="file" accept="application/json" onchange="importNewsroomData(event)"></label>
+      </div>
+    </details>
   </nav>
 
-  <div class="nr-view active" id="nr-view-overview">
+  <div class="nr-view" id="nr-view-overview">
     <div class="nr-kpis">
       <article><span id="nr-kpi-active">0</span><small>Active stories</small></article>
       <article><span id="nr-kpi-candidates">0</span><small>Discovery candidates</small></article>
       <article><span id="nr-kpi-review">0</span><small>Needs review</small></article>
       <article><span id="nr-kpi-verified">0</span><small>Verified</small></article>
-      <article><span id="nr-kpi-ready">0</span><small>Ready to publish</small></article>
+      <article><span id="nr-kpi-ready">0</span><small>Ready to draft</small></article>
       <article><span id="nr-kpi-tasks">0</span><small>Open tasks</small></article>
       <article><span id="nr-kpi-sources">0</span><small>Sources logged</small></article>
       <article><span id="nr-kpi-packages">0</span><small>Approved packages</small></article>
@@ -385,6 +410,7 @@
         <label>Primary source URL<input id="nr-story-source" name="source" type="url" placeholder="https://…"></label>
         <label>Source summary / key facts<textarea id="nr-story-notes" name="notes" rows="5" placeholder="Paste the source summary or write the key facts in your own words. Separate paragraphs with a blank line; IntelHQ will preserve them in the finished article."></textarea></label>
         <button class="nr-btn nr-btn-primary" type="submit">Save to story queue</button>
+        <p id="nr-capture-feedback" class="nr-help" role="status"></p>
       </form>
 
       <section class="nr-surface nr-queue-surface">
@@ -394,6 +420,7 @@
           <select id="nr-status-filter" aria-label="Filter by pipeline status"><option value="all">All stages</option><option value="inbox">Inbox</option><option value="researching">Researching</option><option value="drafting">Drafting</option><option value="review">Review</option><option value="ready">Ready</option><option value="published">Published</option></select>
           <select id="nr-topic-filter" aria-label="Filter by desk"><option value="all">All desks</option></select>
         </div>
+        <p id="nr-story-feedback" class="nr-help" role="status"></p>
         <div id="nr-story-list" class="nr-story-list"></div>
       </section>
     </div>
@@ -432,10 +459,11 @@
     </div>
   </div>
 
-  <div class="nr-view" id="nr-view-reviews">
+  <div class="nr-view active" id="nr-view-reviews">
     <div class="nr-review-queue-grid">
       <section class="nr-surface">
         <div class="nr-section-head"><div><span class="nr-kicker">EDITORIAL GATE</span><h3>Needs review</h3></div><span id="nr-review-queue-count" class="nr-count">0 stories</span></div>
+        <p id="nr-review-feedback" class="nr-help" role="status"></p>
         <div id="nr-review-queue" class="nr-story-list"></div>
       </section>
       <section class="nr-surface">
@@ -1474,7 +1502,7 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261204-editorial2"></script>
+<script src="newsroom.js?v=20261204-reviewdesk2"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
 <script src="briefing.js?v=20261130p0b2"></script>
