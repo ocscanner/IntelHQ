@@ -45,6 +45,19 @@
 .nr-editor-card .nr-story-actions { flex-wrap: wrap; }
 .nr-review-facts { white-space: pre-line; margin: 5px 0 10px; }
 .nr-review-list { padding-inline-start: 20px; margin: 6px 0; }
+@media (max-width: 640px) {
+  body:has(#panel-newsroom.active) #global-ticker,
+  body:has(#panel-newsroom.active) #global-market { display: none; }
+  #panel-newsroom .nr-hero {
+    flex-direction: row; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 8px 10px; margin-bottom: 6px; min-height: 0;
+  }
+  #panel-newsroom .nr-hero .nr-eyebrow, #panel-newsroom .nr-hero p { display: none; }
+  #panel-newsroom .nr-hero h2 { font-size: 1.1rem; margin: 0; }
+  #panel-newsroom .nr-hero-actions { width: auto; flex: 0 0 auto; }
+  #panel-newsroom .nr-capture-shortcut { font-size: .68rem; white-space: nowrap; padding: 8px; min-height: 40px; }
+  #panel-newsroom .nr-editor-nav { margin-bottom: 6px; }
+}
 </style>
 </head>
 <body>
@@ -94,7 +107,7 @@
       <button class="ngitem" data-p="newsroom" data-view="discovery">⌁ Discovery Inbox</button>
       <button class="ngitem" data-p="newsroom" data-view="queue">▤ Story Queue</button>
       <button class="ngitem" data-p="newsroom" data-view="research">⌕ Research Files</button>
-       <button class="ngitem" data-p="newsroom" data-view="planner">✓ Planner &amp; Review</button>
+      <button class="ngitem" data-p="newsroom" data-view="planner">✓ Planner &amp; Review</button>
       <button class="ngitem" data-p="newsroom" data-view="digest">✦ Digest Builder</button>
       <button class="ngitem" data-p="newsroom" data-view="distribution">⇗ Distribution Studio</button>
     </div>
@@ -309,9 +322,7 @@
       <p>Review the reporting, then prepare drafts. Nothing posts automatically.</p>
     </div>
     <div class="nr-hero-actions">
-      <button class="nr-btn nr-btn-quiet" type="button" onclick="exportNewsroomData()">⇩ Backup</button>
-      <label class="nr-btn nr-btn-quiet nr-import">⇧ Restore<input id="nr-import-file" type="file" accept="application/json" onchange="importNewsroomData(event)"></label>
-      <button class="nr-btn nr-btn-primary" type="button" onclick="setNewsroomView('queue');focusNewsroomCapture()">＋ Capture Intel</button>
+      <button class="nr-btn nr-btn-primary nr-capture-shortcut" type="button" onclick="setNewsroomView('queue');focusNewsroomCapture()">＋ Capture Intel</button>
     </div>
   </section>
 
@@ -327,6 +338,8 @@
         <button class="nr-tab" data-nr-view="digest" type="button">Digest Builder</button>
         <button class="nr-tab" data-nr-view="planner" type="button">Planner &amp; Review</button>
         <button class="nr-tab" data-nr-view="overview" type="button">Command Desk</button>
+        <button class="nr-btn nr-btn-quiet" type="button" onclick="exportNewsroomData()">⇩ Backup</button>
+        <label class="nr-btn nr-btn-quiet nr-import">⇧ Restore<input id="nr-import-file" type="file" accept="application/json" onchange="importNewsroomData(event)"></label>
       </div>
     </details>
   </nav>
@@ -1489,7 +1502,7 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261204-reviewdesk1"></script>
+<script src="newsroom.js?v=20261204-reviewdesk2"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
 <script src="briefing.js?v=20261130p0b2"></script>
