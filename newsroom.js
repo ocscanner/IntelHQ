@@ -14,7 +14,11 @@
   };
   const PRIORITY_WEIGHT = { urgent: 0, watch: 1, routine: 2 };
   const STATUS_WEIGHT = { ready: 0, review: 1, drafting: 2, researching: 3, inbox: 4, published: 5 };
-  const CHANNEL_LABELS = { website: 'Public Site', email: 'The Signal', x: 'X / Thread', instagram: 'Instagram' };
+  const CHANNEL_LABELS = { website: 'Public Site', email: 'The Signal', x: 'X / Thread', facebook: 'Facebook', instagram: 'Instagram' };
+  const ROUNDUP_CHANNELS = ['website', 'email', 'x', 'instagram'];
+  const SINGLE_STORY_CHANNELS = ['website', 'facebook', 'instagram'];
+  const SINGLE_STORY_PACKAGE = 'single-story-v1';
+  const DEFAULT_DIGEST_TITLE = 'The Signal — Intelligence Brief';
   const CHANNEL_STATUS_LABELS = { draft: 'Draft', scheduled: 'Scheduled', published: 'Published', failed: 'Failed', held: 'Held', corrected: 'Corrected' };
 
   let state = loadState();
@@ -22,6 +26,7 @@
   let focusTimer = null;
   let discoveryClustersCache = new Map();
   let currentDigestStoryIds = [];
+  let singleStoryPreview = null;
   let currentDistributionChannel = 'website';
 
   function emptyState() {
@@ -89,7 +94,8 @@
     normalized.briefings = (Array.isArray(incoming.briefings) ? incoming.briefings : []).map(briefing => {
       const channels = briefing && briefing.channels ? briefing.channels : {};
       const normalizedChannels = {};
-      Object.keys(CHANNEL_LABELS).forEach(channel => {
+      const keys = briefing?.packageKind === SINGLE_STORY_PACKAGE ? SINGLE_STORY_CHANNELS : ROUNDUP_CHANNELS;
+      keys.forEach(channel => {
         normalizedChannels[channel] = Object.assign({ content: '', status: 'draft', scheduleAt: '', url: '', updatedAt: '' }, channels[channel]);
       });
       return Object.assign({ title: 'Untitled briefing', format: 'daily', body: '', storyIds: [], createdAt: new Date().toISOString(), approvedAt: new Date().toISOString() }, briefing, {
@@ -743,13 +749,14 @@
     const tag = format === 'incident' && selected[0] ? selected[0].topic : 'The Signal';
     const publishedDate = new Date().toISOString().slice(0, 10);
     const displayDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-    const introduction = cleanSentence(opening) || roundupOpening(selected, formatLabel);
-    const watchItems = selected.flatMap(story => lines(story.research && story.research.unknown)).map(cleanSentence).filter(Boolean);
+    const introduction = cleanSentence(opening) || (format === 'incident' && selected[0]
+      ? singleStoryLead(selected[0]) : roundupOpening(selected, formatLabel));
+    const watchItems = format === 'incident' ? [] : selected.flatMap(story => lines(story.research && story.research.unknown)).map(cleanSentence).filter(Boolean);
     const closing = watchItems.length
       ? 'OC Scanner will continue watching for ' + watchItems.slice(0, 4).map(item => item.replace(/[.]$/, '').replace(/^./, char => char.toLowerCase())).join('; ') + '.'
       : 'OC Scanner will continue monitoring official updates and independently corroborated reporting as these stories develop.';
     const body = format === 'incident' && selected[0]
-      ? [introduction, '', ...storyArticleParagraphs(selected[0]).filter(paragraph => paragraph !== introduction).flatMap(paragraph => [paragraph, '']), sourceMarkdown(selected[0]).length ? '*Sources: ' + sourceMarkdown(selected[0]).join('; ') + '. Reporting status: ' + (CONFIDENCE_LABELS[selected[0].confidence] || selected[0].confidence) + '.*' : '', '', '## What happens next', '', closing]
+      ? [introduction, '', ...storyArticleParagraphs({ ...selected[0], notes: lines(selected[0].research?.known).length ? '' : selected[0].notes, research: { known: selected[0].research?.known } }).filter(paragraph => paragraph !== introduction).flatMap(paragraph => [paragraph, '']), sourceMarkdown(selected[0]).length ? '*Sources: ' + sourceMarkdown(selected[0]).join('; ') + '. Reporting status: ' + (CONFIDENCE_LABELS[selected[0].confidence] || selected[0].confidence) + '.*' : '', '', '## What happens next', '', closing]
       : [introduction, '', ...selected.map(digestStorySection), '## What we’re watching next', '', closing];
     return {
       title: finalTitle,
@@ -761,7 +768,7 @@
         'date: ' + publishedDate,
         'tag: "' + frontMatterValue(tag) + '"',
         'author: "OC Scanner"',
-        'excerpt: "' + frontMatterValue(articleExcerpt(selected)) + '"',
+        'excerpt: "' + frontMatterValue(format === 'incident' && selected[0] ? clipText(singleStoryLead(selected[0]), 165) : articleExcerpt(selected)) + '"',
         '---',
         '',
         '# ' + finalTitle,
@@ -842,6 +849,70 @@
       return match ? match[0] : safeExternalUrl(line);
     }).filter(Boolean);
     return [...new Set(values)];
+  }
+
+  function singleStoryLead(story) {
+    return paragraphFromLines(story.research?.known) || paragraphsFromText(story.notes)[0] || cleanSentence(story.title);
+  }
+
+  function singleStorySources(story) {
+    return sourceLinesForStory(story).map(line => {
+      const raw = String(line).trim();
+      const match = raw.match(/https?:\/\/[^\s|]+/i);
+      const url = match ? safeExternalUrl(match[0]) : '';
+      const name = raw.includes('|') ? raw.split('|')[0].trim() : '';
+      return url && name && !/^https?:\/\//i.test(name) ? name + ': ' + url : (url || raw);
+    }).filter(Boolean).slice(0, 4);
+  }
+
+  function buildSingleStoryEditions(title, body, story) {
+    const articleBody = body
+      .replace(/^---\s*\n[\s\S]*?\n---[ \t]*\n?/, '').trimStart()
+      .replace(/^# [^\n]+\n+/, '')
+      .replace(/^\*Incident Report · [^\n]* · By OC Scanner\*\n+/, '').trim();
+    const lead = singleStoryLead(story);
+    const excerpt = clipText(lead, 165);
+    const sources = singleStorySources(story);
+    const verification = CONFIDENCE_LABELS[story.confidence];
+    const credits = [...new Set(sources.map(source => {
+      if (!/^https?:\/\//i.test(source) && source.includes(': http')) return source.split(': http')[0];
+      try { return new URL(source).hostname.replace(/^www\./, ''); } catch (error) { return source; }
+    }))];
+    const edition = (content, extra = {}) => ({ content, status: 'draft', scheduleAt: '', url: '', updatedAt: new Date().toISOString(), ...extra });
+    return {
+      website: edition(['HEADLINE', title, '', 'EXCERPT', excerpt, '', 'ARTICLE BODY', articleBody].join('\n')),
+      facebook: edition([title, clipText(lead, 900), 'Source' + (sources.length === 1 ? ': ' : 's: ') + sources.join(' | '), 'Reporting status: ' + verification + '.'].join('\n\n')),
+      instagram: edition([title, clipText(lead, 650), 'Source: ' + credits.join(', '), 'Reporting status: ' + verification + '.'].join('\n\n'), {
+        visualSuggestion: 'Original OC Scanner graphic (no map): use a short factual headline, verified location, and source credit. Label it as a graphic. Alternate: a relevant photo only after confirming ownership or permission for Instagram, recording the credit, and checking for identifying or sensitive details. Do not present an illustration as a real photo.'
+      })
+    };
+  }
+
+  function renderSingleStoryPicker() {
+    const picker = document.getElementById('nr-digest-story');
+    const wrap = document.getElementById('nr-digest-story-wrap');
+    const scopeWrap = document.getElementById('nr-digest-scope-wrap');
+    const format = document.getElementById('nr-digest-format');
+    if (!picker || !wrap || !format) return;
+    const single = format.value === 'incident';
+    wrap.hidden = !single;
+    if (scopeWrap) scopeWrap.hidden = single;
+    const legacyDownload = document.getElementById('nr-digest-legacy-download');
+    if (legacyDownload) legacyDownload.hidden = single;
+    if (!single) return;
+    const previous = picker.value;
+    picker.innerHTML = '<option value="">Choose a story</option>' + sortStories(state.stories.filter(story => story.status !== 'published')).map(story =>
+      '<option value="' + escapeHTML(story.id) + '">' + escapeHTML(story.title + ' · ' + (STATUS_LABELS[story.status] || story.status)) + '</option>').join('');
+    const previousStory = getStory(previous);
+    picker.value = previousStory && previousStory.status !== 'published' ? previous : '';
+  }
+
+  function resetSingleStoryPreview() {
+    const approval = document.getElementById('nr-digest-approval');
+    const headline = document.getElementById('nr-digest-title');
+    if (singleStoryPreview && headline?.value === singleStoryPreview.title) headline.value = DEFAULT_DIGEST_TITLE;
+    singleStoryPreview = null;
+    if (approval) approval.checked = false;
   }
 
   function createPublicationId() {
@@ -996,7 +1067,25 @@
       statusElement.textContent = packageStatusLabel(status);
       statusElement.dataset.status = status;
     }
-    document.querySelectorAll('#nr-channel-tabs button').forEach(button => button.classList.toggle('active', button.dataset.channel === currentDistributionChannel));
+    const single = briefing.packageKind === SINGLE_STORY_PACKAGE;
+    document.querySelectorAll('#nr-channel-tabs button').forEach(button => {
+      button.hidden = !Object.hasOwn(briefing.channels, button.dataset.channel);
+      button.classList.toggle('active', button.dataset.channel === currentDistributionChannel);
+    });
+    const visual = document.getElementById('nr-channel-visual');
+    const visualWrap = document.getElementById('nr-channel-visual-wrap');
+    if (visualWrap) visualWrap.hidden = !(single && currentDistributionChannel === 'instagram');
+    if (visual) visual.value = channelData.visualSuggestion || '';
+    const copyNote = document.getElementById('nr-channel-copy-note');
+    if (copyNote) copyNote.textContent = single
+      ? (currentDistributionChannel === 'website'
+        ? 'Paste the headline, excerpt, and article body into their fields in Command Center. Review formatting and links before publishing.'
+        : 'Review for this platform before posting. Copy only copies the draft, not the visual notes.')
+      : '';
+    ['nr-channel-schedule-wrap', 'nr-channel-schedule-button'].forEach(id => {
+      const element = document.getElementById(id);
+      if (element) element.hidden = single;
+    });
     Object.entries(briefing.channels).forEach(([channel, data]) => setText('nr-state-' + channel, CHANNEL_STATUS_LABELS[data.status] || data.status));
     document.getElementById('nr-channel-output').value = channelData.content || '';
     document.getElementById('nr-channel-schedule').value = toLocalDateTimeValue(channelData.scheduleAt);
@@ -1010,6 +1099,10 @@
     if (!briefing || !briefing.channels[currentDistributionChannel]) return null;
     const channelData = briefing.channels[currentDistributionChannel];
     channelData.content = document.getElementById('nr-channel-output').value;
+    const visual = document.getElementById('nr-channel-visual');
+    if (visual && briefing.packageKind === SINGLE_STORY_PACKAGE && currentDistributionChannel === 'instagram') {
+      channelData.visualSuggestion = visual.value;
+    }
     channelData.url = document.getElementById('nr-channel-url').value.trim();
     channelData.updatedAt = new Date().toISOString();
     if (showMessage) setText('nr-distribution-state', 'Edits saved locally at ' + fullTimestamp(channelData.updatedAt) + '.');
@@ -1126,8 +1219,20 @@
     const format = document.getElementById('nr-digest-format').value;
     const scope = document.getElementById('nr-digest-scope').value;
     const opening = document.getElementById('nr-digest-opening').value.trim();
-    const stories = selectDigestStories(scope);
+    const single = format === 'incident';
+    const selected = single ? getStory(document.getElementById('nr-digest-story')?.value) : null;
+    if (single && !selected) {
+      resetSingleStoryPreview();
+      currentDigestStoryIds = [];
+      document.getElementById('nr-digest-output').value = '';
+      renderArticlePreview();
+      setText('nr-digest-readiness', 'Choose one story from the Queue first.');
+      setText('nr-copy-state', 'No story selected.');
+      return;
+    }
+    const stories = single ? [selected] : selectDigestStories(scope);
     const article = buildPublishReadyArticle(title, format, opening, stories);
+    singleStoryPreview = single ? { id: selected.id, revision: selected.updatedAt, title: article.title, opening } : null;
     currentDigestStoryIds = article.stories.map(story => story.id);
     document.getElementById('nr-digest-output').value = article.markdown;
     if (article.title !== title) document.getElementById('nr-digest-title').value = article.title;
@@ -1166,7 +1271,16 @@
   window.approveNewsroomDigest = function () {
     const output = document.getElementById('nr-digest-output').value.trim();
     const stories = currentDigestStoryIds.map(getStory).filter(Boolean);
+    const format = document.getElementById('nr-digest-format').value;
+    const single = format === 'incident';
     const confirmed = document.getElementById('nr-digest-approval').checked;
+    if (single && (!singleStoryPreview || stories.length !== 1 || stories[0].id !== singleStoryPreview.id
+      || stories[0].id !== document.getElementById('nr-digest-story')?.value
+      || stories[0].updatedAt !== singleStoryPreview.revision
+      || document.getElementById('nr-digest-opening').value.trim() !== singleStoryPreview.opening)) {
+      setText('nr-copy-state', 'Generate and review the selected story again before creating its drafts.');
+      return;
+    }
     const eligible = stories.length > 0 && stories.every(story => story.status === 'ready' && ['corroborated', 'verified'].includes(story.confidence) && sourceLinesForStory(story).length > 0 && hasSubstantiveStoryContent(story));
     if (!output) {
       setText('nr-copy-state', 'Generate and review a briefing before approval.');
@@ -1187,13 +1301,14 @@
       id: id(),
       publicationId,
       title,
-      format: document.getElementById('nr-digest-format').value,
+      format,
+      ...(single ? { packageKind: SINGLE_STORY_PACKAGE } : {}),
       body: output,
       storyIds: stories.map(story => story.id),
       sourceCount: new Set(stories.flatMap(sourceLinesForStory)).size,
       createdAt: now,
       approvedAt: now,
-      channels: buildChannelEditions(title, output, stories, publicationId)
+      channels: single ? buildSingleStoryEditions(title, output, stories[0]) : buildChannelEditions(title, output, stories, publicationId)
     };
     state.briefings.unshift(briefing);
     state.selectedBriefingId = briefing.id;
@@ -1247,7 +1362,7 @@
   };
 
   window.selectDistributionChannel = function (channel) {
-    if (!CHANNEL_LABELS[channel]) return;
+    if (!Object.hasOwn(selectedBriefing()?.channels || {}, channel)) return;
     persistDistributionEditor(false);
     currentDistributionChannel = channel;
     saveState();
@@ -1297,6 +1412,7 @@
   };
 
   window.scheduleDistributionChannel = function () {
+    if (selectedBriefing()?.packageKind === SINGLE_STORY_PACKAGE) return;
     const saved = persistDistributionEditor(false);
     if (!saved) return;
     const value = document.getElementById('nr-channel-schedule').value;
@@ -1314,6 +1430,8 @@
   };
 
   window.recordDistributionPublished = function () {
+    if (selectedBriefing()?.packageKind === SINGLE_STORY_PACKAGE
+      && !window.confirm('Confirm that a person reviewed this edition and it has already been published manually. IntelHQ will only log the result.')) return;
     const saved = persistDistributionEditor(false);
     if (!saved) return;
     saved.channelData.status = 'published';
@@ -1387,7 +1505,7 @@
     if (target === 'research') renderDossiers();
     if (target === 'reviews') renderReviewQueue();
     if (target === 'planner') { renderTasks(); renderReview(); }
-    if (target === 'digest') renderArticlePreview();
+    if (target === 'digest') { renderSingleStoryPicker(); renderArticlePreview(); }
     if (target === 'distribution') renderDistribution();
     if (target === 'overview') renderOverview();
   };
@@ -1433,8 +1551,20 @@
     state.selectedStoryId = storyId;
     saveState();
     window.setNewsroomView('digest');
-    document.getElementById('nr-digest-scope').value = 'active';
-    document.getElementById('nr-digest-opening').value = 'Lead item: ' + story.title;
+    const picker = document.getElementById('nr-digest-story');
+    resetSingleStoryPreview();
+    if (picker && story.status !== 'published') {
+      document.getElementById('nr-digest-format').value = 'incident';
+      renderSingleStoryPicker();
+      picker.value = story.id;
+      document.getElementById('nr-digest-title').value = DEFAULT_DIGEST_TITLE;
+      document.getElementById('nr-digest-opening').value = '';
+    } else {
+      document.getElementById('nr-digest-format').value = 'daily';
+      renderSingleStoryPicker();
+      document.getElementById('nr-digest-scope').value = 'active';
+      document.getElementById('nr-digest-opening').value = 'Lead item: ' + story.title;
+    }
     window.generateNewsroomDigest();
   };
 
@@ -1511,7 +1641,24 @@
     document.getElementById('nr-discovery-topic')?.addEventListener('change', renderDiscovery);
     document.getElementById('nr-discovery-score')?.addEventListener('change', renderDiscovery);
     document.getElementById('nr-discovery-state')?.addEventListener('change', renderDiscovery);
-    document.getElementById('nr-digest-output')?.addEventListener('input', renderArticlePreview);
+    document.getElementById('nr-digest-output')?.addEventListener('input', () => {
+      document.getElementById('nr-digest-approval').checked = false;
+      renderArticlePreview();
+    });
+    ['nr-digest-title', 'nr-digest-opening'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', () => { document.getElementById('nr-digest-approval').checked = false; });
+    });
+    ['nr-digest-format', 'nr-digest-story', 'nr-digest-scope'].forEach(id => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        resetSingleStoryPreview();
+        currentDigestStoryIds = [];
+        document.getElementById('nr-digest-output').value = '';
+        setText('nr-digest-readiness', 'Generate and review the selected stories.');
+        renderSingleStoryPicker();
+        renderArticlePreview();
+      });
+    });
+    renderSingleStoryPicker();
     document.querySelectorAll('#nr-channel-tabs button').forEach(button => button.addEventListener('click', () => window.selectDistributionChannel(button.dataset.channel)));
     document.getElementById('nr-week-focus')?.addEventListener('input', event => {
       state.focus = event.target.value;
