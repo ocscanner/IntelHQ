@@ -36,7 +36,8 @@
 #nr-digest-story-wrap[hidden], #nr-digest-scope-wrap[hidden], #nr-digest-legacy-download[hidden],
 #nr-distribution-empty[hidden], #nr-single-story-edit-note[hidden],
 #nr-channel-tabs button[hidden], #nr-channel-visual-wrap[hidden],
-#nr-channel-schedule-wrap[hidden], #nr-channel-schedule-button[hidden] { display: none; }
+#nr-channel-schedule-wrap[hidden], #nr-channel-schedule-button[hidden],
+#nr-import-save[hidden], #nr-import-existing[hidden], #nr-import-preview[hidden] { display: none; }
 .nr-editor-nav { flex-wrap: wrap; overflow: visible; }
 .nr-more summary, .nr-review-details summary { cursor: pointer; }
 .nr-more summary { padding: 8px 10px; }
@@ -45,6 +46,14 @@
 .nr-editor-card .nr-story-actions { flex-wrap: wrap; }
 .nr-review-facts { white-space: pre-line; margin: 5px 0 10px; }
 .nr-review-list { padding-inline-start: 20px; margin: 6px 0; }
+.nr-brief-import { margin: 4px 0 8px; }
+.nr-brief-import summary { cursor: pointer; padding: 6px 0; font-weight: 700; }
+.nr-brief-import form { margin: 8px 0; }
+.nr-brief-import textarea { width: 100%; max-width: 100%; }
+.nr-import-preview { overflow-wrap: anywhere; padding: 8px 0; }
+.nr-import-meta div { display: flex; flex-wrap: wrap; gap: 5px; }
+.nr-import-meta dt { font-weight: 700; }
+.nr-import-meta dd { margin: 0; }
 @media (max-width: 640px) {
   body:has(#panel-newsroom.active) #global-ticker,
   body:has(#panel-newsroom.active) #global-market { display: none; }
@@ -463,6 +472,21 @@
     <div class="nr-review-queue-grid">
       <section class="nr-surface">
         <div class="nr-section-head"><div><span class="nr-kicker">EDITORIAL GATE</span><h3>Needs review</h3></div><span id="nr-review-queue-count" class="nr-count">0 stories</span></div>
+        <details class="nr-brief-import">
+          <summary>Import brief</summary>
+          <p class="nr-help">Paste one sourced brief prepared by Dot or Claude. Preview is read-only; saving adds one story to Needs Review on this device.</p>
+          <form id="nr-brief-import-form">
+            <label for="nr-import-text">Brief JSON</label>
+            <textarea id="nr-import-text" rows="5" maxlength="16000" spellcheck="false" autocapitalize="off"></textarea>
+            <div class="nr-form-actions">
+              <button class="nr-btn nr-btn-quiet" type="submit">Preview brief</button>
+              <button class="nr-btn nr-btn-primary" id="nr-import-save" type="button" hidden>Save to Needs Review</button>
+              <button class="nr-btn nr-btn-quiet" id="nr-import-existing" type="button" hidden>Open existing story</button>
+            </div>
+          </form>
+          <p id="nr-import-status" class="nr-help" role="status"></p>
+          <div id="nr-import-preview" class="nr-import-preview" hidden></div>
+        </details>
         <p id="nr-review-feedback" class="nr-help" role="status"></p>
         <div id="nr-review-queue" class="nr-story-list"></div>
       </section>
@@ -1502,7 +1526,7 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261204-reviewdesk2"></script>
+<script src="newsroom.js?v=20261204-briefimport1"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
 <script src="briefing.js?v=20261130p0b2"></script>
