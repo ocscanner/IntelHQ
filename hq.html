@@ -32,6 +32,12 @@
 <link rel="stylesheet" href="elections/board.css?v=20261103i">
 <link rel="stylesheet" href="briefing.css?v=20261121a">
 <link rel="stylesheet" href="global-intel.css?v=20261129g">
+<style>
+#nr-digest-story-wrap[hidden], #nr-digest-scope-wrap[hidden], #nr-digest-legacy-download[hidden],
+#nr-distribution-empty[hidden], #nr-single-story-edit-note[hidden],
+#nr-channel-tabs button[hidden], #nr-channel-visual-wrap[hidden],
+#nr-channel-schedule-wrap[hidden], #nr-channel-schedule-button[hidden] { display: none; }
+</style>
 </head>
 <body>
 
@@ -481,8 +487,10 @@
         <label>Article headline<input id="nr-digest-title" value="The Signal — Intelligence Brief"></label>
         <div class="nr-field-grid nr-field-grid-2">
           <label>Article format<select id="nr-digest-format"><option value="daily">Daily intelligence roundup</option><option value="weekly">Weekly news roundup</option><option value="incident">Single-story incident report</option></select></label>
-          <label>Queue stories<select id="nr-digest-scope"><option value="ready">Ready to publish only</option><option value="verified">Corroborated + verified working files</option><option value="active">All active stories</option></select></label>
+          <label id="nr-digest-scope-wrap">Queue stories<select id="nr-digest-scope"><option value="ready">Ready to publish only</option><option value="verified">Corroborated + verified working files</option><option value="active">All active stories</option></select></label>
         </div>
+        <label id="nr-digest-story-wrap" hidden>Single story<select id="nr-digest-story"><option value="">Choose a story</option></select></label>
+        <p class="nr-help" id="nr-single-story-edit-note" hidden>Fix shared facts in the story’s Research File, then regenerate. Edits to the article preview do not update social drafts.</p>
         <label>Editor's opening<textarea id="nr-digest-opening" rows="4" placeholder="Optional opening paragraph. Leave blank and IntelHQ will write a clean introduction from the selected queue stories."></textarea></label>
         <div class="nr-article-recipe">
           <strong>Article recipe</strong>
@@ -499,7 +507,7 @@
         </div>
         <div id="nr-digest-formatted" class="nr-article-preview"><div class="nr-empty-state"><strong>Your article preview will appear here.</strong><span>Generate from the stories already saved in your Queue.</span></div></div>
         <textarea id="nr-digest-output" class="nr-digest-markdown" rows="28" placeholder="Your generated article will appear here. You can edit the Markdown before copying or downloading." hidden></textarea>
-        <div class="nr-form-actions"><button class="nr-btn nr-btn-primary" type="button" onclick="copyNewsroomDigest()">Copy article</button><button class="nr-btn nr-btn-quiet" type="button" onclick="downloadNewsroomDigest()">Download for public site (.md)</button></div>
+        <div class="nr-form-actions"><button class="nr-btn nr-btn-primary" type="button" onclick="copyNewsroomDigest()">Copy article</button><button class="nr-btn nr-btn-quiet" id="nr-digest-legacy-download" type="button" onclick="downloadNewsroomDigest()">Download for public site (.md)</button></div>
         <div id="nr-copy-state" class="nr-copy-state" role="status"></div>
         <div class="nr-approval-gate">
           <div><span class="nr-kicker">HUMAN APPROVAL GATE</span><h4>Release this briefing to Distribution</h4></div>
@@ -513,7 +521,7 @@
 
   <div class="nr-view" id="nr-view-distribution">
     <section class="nr-distribution-hero">
-      <div><span class="nr-kicker">PHASE 2 · CONTROLLED RELEASE</span><h3>Distribution Studio</h3><p>Turn one approved briefing into consistent website, email, X, and Instagram editions.</p></div>
+      <div><span class="nr-kicker">PHASE 2 · CONTROLLED RELEASE</span><h3>Distribution Studio</h3><p>Prepare website, Facebook, and Instagram drafts for a single story, or use the existing roundup editions. Nothing posts automatically.</p></div>
       <button class="nr-btn nr-btn-quiet" type="button" onclick="setNewsroomView('digest')">+ Build from a digest</button>
     </section>
 
@@ -532,25 +540,28 @@
       </section>
 
       <section class="nr-surface nr-channel-workspace">
-        <div id="nr-distribution-empty" class="nr-empty-state"><strong>No approved briefing selected.</strong><span>Approve a ready-only digest to generate all four channel editions.</span></div>
+        <div id="nr-distribution-empty" class="nr-empty-state"><strong>No approved briefing selected.</strong><span>Approve a sourced story or roundup to generate editable channel drafts.</span></div>
         <div id="nr-distribution-fields" hidden>
           <div class="nr-section-head nr-package-heading"><div><span id="nr-package-id" class="nr-kicker"></span><h3 id="nr-package-title">Distribution package</h3><p id="nr-package-meta" class="nr-package-meta"></p></div><span id="nr-package-status" class="nr-package-status">Approved</span></div>
           <div id="nr-channel-tabs" class="nr-channel-tabs" role="tablist" aria-label="Distribution channels">
             <button type="button" data-channel="website">Public Site <span id="nr-state-website">Draft</span></button>
             <button type="button" data-channel="email">The Signal <span id="nr-state-email">Draft</span></button>
             <button type="button" data-channel="x">X / Thread <span id="nr-state-x">Draft</span></button>
+            <button type="button" data-channel="facebook" hidden>Facebook <span id="nr-state-facebook">Draft</span></button>
             <button type="button" data-channel="instagram">Instagram <span id="nr-state-instagram">Draft</span></button>
           </div>
           <div class="nr-channel-toolbar">
-            <label>Schedule<input id="nr-channel-schedule" type="datetime-local"></label>
+            <label id="nr-channel-schedule-wrap">Schedule<input id="nr-channel-schedule" type="datetime-local"></label>
             <label>Published URL<input id="nr-channel-url" type="url" placeholder="https://…"></label>
           </div>
           <label>Channel-ready edition<textarea id="nr-channel-output" rows="26" aria-label="Channel-ready edition"></textarea></label>
+          <p class="nr-help" id="nr-channel-copy-note"></p>
+          <label id="nr-channel-visual-wrap" hidden>Visual suggestion (internal)<textarea id="nr-channel-visual" rows="4"></textarea></label>
           <div class="nr-form-actions nr-distribution-actions">
             <button class="nr-btn nr-btn-primary" type="button" onclick="saveDistributionDraft()">Save edits</button>
             <button class="nr-btn nr-btn-quiet" type="button" onclick="copyDistributionDraft()">Copy</button>
             <button class="nr-btn nr-btn-quiet" type="button" onclick="downloadDistributionDraft()">Download</button>
-            <button class="nr-btn nr-btn-quiet" type="button" onclick="scheduleDistributionChannel()">Schedule</button>
+            <button class="nr-btn nr-btn-quiet" id="nr-channel-schedule-button" type="button" onclick="scheduleDistributionChannel()">Schedule</button>
             <button class="nr-btn nr-btn-quiet" type="button" onclick="recordDistributionPublished()">Record published</button>
             <button class="nr-btn nr-btn-danger" type="button" onclick="recordDistributionFailure()">Record failure</button>
             <button class="nr-btn nr-btn-quiet" type="button" onclick="holdDistributionChannel()">Hold</button>
@@ -1463,7 +1474,7 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261129a"></script>
+<script src="newsroom.js?v=20261204-editorial2"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
 <script src="briefing.js?v=20261130p0b2"></script>
