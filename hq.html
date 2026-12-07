@@ -44,7 +44,7 @@
 .nr-editor-card { overflow-wrap: anywhere; }
 .nr-editor-card .nr-story-actions { flex-wrap: wrap; }
 .nr-review-facts { white-space: pre-line; margin: 5px 0 10px; }
-#nr-desk-approve[hidden], #nr-desk-approval[hidden] { display: none; }
+#nr-desk-approve[hidden], #nr-desk-approval[hidden], #nr-desk-working-notes[hidden] { display: none; }
 .nr-desk { max-width: 850px; margin-bottom: 12px; }
 .nr-desk .nr-form-actions { flex-wrap: wrap; }
 .nr-desk .nr-review-details { margin: 4px 0 8px; }
@@ -110,13 +110,9 @@
   <div class="ngroup" data-g="desk">
     <button class="ngbtn" onclick="toggleGroup('desk')">🗂 Newsroom <span class="ngcaret">▾</span></button>
     <div class="ngmenu" id="ngmenu-desk">
-      <button class="ngitem" data-p="newsroom" data-view="reviews">◎ Needs Review</button>
-      <button class="ngitem" data-p="newsroom" data-view="discovery">⌁ Discovery Inbox</button>
-      <button class="ngitem" data-p="newsroom" data-view="queue">▤ Story Queue</button>
-      <button class="ngitem" data-p="newsroom" data-view="research">⌕ Research Files</button>
-      <button class="ngitem" data-p="newsroom" data-view="planner">✓ Planner &amp; Review</button>
-      <button class="ngitem" data-p="newsroom" data-view="digest">✦ Digest Builder</button>
-      <button class="ngitem" data-p="newsroom" data-view="distribution">⇗ Distribution Studio</button>
+      <button class="ngitem" data-p="newsroom" data-view="write">＋ Write a Story</button>
+      <button class="ngitem" data-p="newsroom" data-view="reviews">◎ Review Submissions</button>
+      <button class="ngitem" data-p="newsroom" data-view="distribution">⇗ Drafts</button>
     </div>
   </div>
   <!-- Elections has its own button for the 2026 midterms; it can go back under News later -->
@@ -366,8 +362,13 @@
       <details id="nr-desk-details" class="nr-review-details">
         <summary>Source links &amp; verification</summary>
         <div id="nr-desk-existing"></div>
+        <div id="nr-desk-found"></div>
         <label>Additional source links<textarea id="nr-desk-sources" rows="2" maxlength="6000" placeholder="One link per line"></textarea></label>
         <p class="nr-help">Optional while writing. Add a source before approving. Links already in the story are picked up automatically.</p>
+      </details>
+      <details class="nr-review-details" id="nr-desk-working-notes" hidden>
+        <summary>Private working notes (not included in drafts)</summary>
+        <p id="nr-desk-working-text" class="nr-review-facts"></p>
       </details>
       <div id="nr-desk-approval" hidden>
         <label><input type="checkbox" id="nr-desk-confirm"> I reviewed this version, checked the sources and facts, and removed sensitive details that shouldn’t be published.</label>
@@ -1529,7 +1530,7 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261207-storydesk1"></script>
+<script src="newsroom.js?v=20261207-storydesk2"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
 <script src="briefing.js?v=20261130p0b2"></script>

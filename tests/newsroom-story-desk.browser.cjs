@@ -158,3 +158,64 @@ test('existing Discovery review and approved roundup records remain intact',asyn
     assert.deepEqual(f.errors,[]);assert.deepEqual(f.writes,[]);
   }finally{await f.ctx.close();}
 });
+
+test('legacy working notes stay private and the original saved notes are not rewritten',async()=>{
+  const f=await fixture({stories:[{id:'legacy-private',title:'Older draft',status:'ready',
+    source:'https://agency.example.test/bulletin', notes:'Public draft paragraph.',
+    research:{known:'Reported public fact.',thesis:'INTERNAL THESIS',analysis:'INTERNAL ANALYSIS'}}],
+    tasks:[],briefings:[]});
+  try{
+    await f.open();
+    await f.page.getByRole('button',{name:'Review Older draft'}).click();
+    assert.equal(await body(f.page).inputValue(),'Public draft paragraph.\n\nReported public fact.');
+    assert.equal(await f.page.locator('#nr-desk-working-notes').getAttribute('open'),null);
+    assert.match(await f.page.locator('#nr-desk-working-text').textContent(),/INTERNAL THESIS[\s\S]+INTERNAL ANALYSIS/);
+    await title(f.page).fill('Older draft, new headline');
+    await f.page.locator('#nr-desk-confirm').check();
+    await button(f.page,'Approve & Create Drafts').click();
+    const saved=await state(f.page);
+    assert.equal(saved.stories[0].notes,'Public draft paragraph.');
+    assert.equal(saved.stories[0].research.analysis,'INTERNAL ANALYSIS');
+    assert.equal(saved.stories[0].research.thesis,'INTERNAL THESIS');
+    assert.equal(saved.briefings.length,1);
+    assert.doesNotMatch(JSON.stringify(saved.briefings[0]),/INTERNAL/);
+    assert.ok(saved.briefings[0].channels.website.content.endsWith('Public draft paragraph.\n\nReported public fact.'));
+    assert.deepEqual(f.errors,[]);assert.deepEqual(f.writes,[]);
+  }finally{await f.ctx.close();}
+});
+
+test('a corrected story keeps its earlier package as an older read-only draft',async()=>{
+  const f=await fixture();
+  try{
+    await f.open();
+    await desk(f.page,'write');
+    await title(f.page).fill('Original title');
+    const url='https://agency.example.test/region_(west)';
+    const original='Original draft based on the [advisory]('+url+').';
+    await body(f.page).fill(original);
+    await f.page.locator('#nr-desk-details summary').click();
+    assert.equal(await f.page.locator('#nr-desk-found a').getAttribute('href'),url);
+    await button(f.page,'Send to Review').click();
+    await f.page.getByRole('button',{name:'Review Original title'}).click();
+    await f.page.locator('#nr-desk-confirm').check();
+    await button(f.page,'Approve & Create Drafts').click();
+    await desk(f.page,'write');
+    await f.page.getByRole('button',{name:'Open Original title'}).click();
+    await title(f.page).fill('Corrected title');
+    await body(f.page).fill('Corrected paragraph.\n\n'+url);
+    await f.page.locator('#nr-desk-confirm').check();
+    await button(f.page,'Approve & Create Drafts').click();
+    const saved=await state(f.page);
+    assert.equal(saved.briefings.length,2);
+    assert.equal(saved.briefings[1].supersededBy,saved.briefings[0].id);
+    assert.equal(saved.briefings[1].body,original);
+    assert.match(saved.briefings[0].channels.website.content,/Corrected paragraph/);
+    await f.page.locator('#nr-package-list').getByRole('button',{name:/Original title.*Older version/}).click();
+    assert.equal(await f.page.locator('#nr-package-status').textContent(),'Older version');
+    assert.equal(await f.page.locator('#nr-channel-output').getAttribute('readonly'),'');
+    assert.equal(await f.page.getByRole('button',{name:'Record published',exact:true}).isDisabled(),true);
+    await f.page.evaluate(()=>window.saveDistributionDraft());
+    assert.equal((await state(f.page)).briefings[1].channels.website.content,saved.briefings[1].channels.website.content);
+    assert.deepEqual(f.errors,[]);assert.deepEqual(f.writes,[]);
+  }finally{await f.ctx.close();}
+});
