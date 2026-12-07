@@ -1,6 +1,6 @@
 // OC Scanner · Intel HQ — Service Worker
 // Bump CACHE_VERSION any time you deploy updates to force a cache refresh
-const CACHE_VERSION = 'inthq-v23-review-desk';
+const CACHE_VERSION = 'inthq-v24-story-desk';
 
 // Paths are relative to this file, so the same code works at hq.ocscanner.media/
 // and at the old ocscanner.github.io/IntelHQ/ address.

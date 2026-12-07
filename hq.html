@@ -44,6 +44,13 @@
 .nr-editor-card { overflow-wrap: anywhere; }
 .nr-editor-card .nr-story-actions { flex-wrap: wrap; }
 .nr-review-facts { white-space: pre-line; margin: 5px 0 10px; }
+#nr-desk-approve[hidden], #nr-desk-approval[hidden] { display: none; }
+.nr-desk { max-width: 850px; margin-bottom: 12px; }
+.nr-desk .nr-form-actions { flex-wrap: wrap; }
+.nr-desk .nr-review-details { margin: 4px 0 8px; }
+.nr-desk .nr-review-details label { margin-top: 8px; }
+#nr-desk-approval label { display: flex; align-items: start; gap: 8px; }
+#nr-desk-approval input { flex: 0 0 auto; width: auto; }
 .nr-review-list { padding-inline-start: 20px; margin: 6px 0; }
 @media (max-width: 640px) {
   body:has(#panel-newsroom.active) #global-ticker,
@@ -318,16 +325,17 @@
   <section class="nr-hero">
     <div>
       <div class="nr-eyebrow">INTELHQ DESK · DEVICE-LOCAL WORKSPACE</div>
-      <h2>Newsroom Command Center</h2>
-      <p>Review the reporting, then prepare drafts. Nothing posts automatically.</p>
+      <h2>Newsroom</h2>
+      <p>Write or review a story in one place. Nothing posts automatically.</p>
     </div>
     <div class="nr-hero-actions">
-      <button class="nr-btn nr-btn-primary nr-capture-shortcut" type="button" onclick="setNewsroomView('queue');focusNewsroomCapture()">＋ Capture Intel</button>
+      <button class="nr-btn nr-btn-primary nr-capture-shortcut" type="button" onclick="startNewsroomDeskStory()">＋ New Story</button>
     </div>
   </section>
 
   <nav class="nr-tabs nr-editor-nav" aria-label="Newsroom sections">
-    <button class="nr-tab active" data-nr-view="reviews" type="button">Needs Review</button>
+    <button class="nr-tab" data-nr-view="write" type="button">Write a Story</button>
+    <button class="nr-tab active" data-nr-view="reviews" type="button">Review Submissions</button>
     <button class="nr-tab" data-nr-view="distribution" type="button">Drafts</button>
     <details class="nr-more">
       <summary>More</summary>
@@ -343,6 +351,39 @@
       </div>
     </details>
   </nav>
+
+  <div class="nr-view" id="nr-view-write">
+    <form id="nr-desk-form" class="nr-surface nr-dossier-form nr-desk">
+      <div class="nr-section-head"><div><h3 id="nr-desk-heading">Write a story</h3></div>
+        <button type="button" class="nr-btn nr-btn-quiet" onclick="startNewsroomDeskStory()">New story</button>
+      </div>
+      <label>Headline<input id="nr-desk-title" required maxlength="180" placeholder="What happened?"></label>
+      <label>Story<textarea id="nr-desk-body" required rows="10" maxlength="40000" placeholder="Write or paste your story here."></textarea></label>
+      <label>Draft from<select id="nr-desk-origin">
+        <option value="owner">Me</option><option value="ai">AI draft (pasted)</option>
+        <option value="contributor">Contributor draft (pasted)</option>
+      </select></label>
+      <details id="nr-desk-details" class="nr-review-details">
+        <summary>Source links &amp; verification</summary>
+        <div id="nr-desk-existing"></div>
+        <label>Additional source links<textarea id="nr-desk-sources" rows="2" maxlength="6000" placeholder="One link per line"></textarea></label>
+        <p class="nr-help">Optional while writing. Add a source before approving. Links already in the story are picked up automatically.</p>
+      </details>
+      <div id="nr-desk-approval" hidden>
+        <label><input type="checkbox" id="nr-desk-confirm"> I reviewed this version, checked the sources and facts, and removed sensitive details that shouldn’t be published.</label>
+      </div>
+      <div class="nr-form-actions">
+        <button class="nr-btn nr-btn-primary" type="submit" value="save">Save Draft</button>
+        <button class="nr-btn nr-btn-quiet" type="submit" value="review">Send to Review</button>
+        <button id="nr-desk-approve" class="nr-btn nr-btn-primary" type="submit" value="approve" hidden>Approve &amp; Create Drafts</button>
+      </div>
+      <p id="nr-desk-feedback" class="nr-help" role="status"></p>
+    </form>
+    <section class="nr-surface nr-desk" aria-labelledby="nr-desk-saved-heading">
+      <div class="nr-section-head"><div><h3 id="nr-desk-saved-heading">Saved stories</h3></div></div>
+      <div id="nr-desk-saved" class="nr-story-list"></div>
+    </section>
+  </div>
 
   <div class="nr-view" id="nr-view-overview">
     <div class="nr-kpis">
@@ -460,25 +501,11 @@
   </div>
 
   <div class="nr-view active" id="nr-view-reviews">
-    <div class="nr-review-queue-grid">
-      <section class="nr-surface">
-        <div class="nr-section-head"><div><span class="nr-kicker">EDITORIAL GATE</span><h3>Needs review</h3></div><span id="nr-review-queue-count" class="nr-count">0 stories</span></div>
-        <p id="nr-review-feedback" class="nr-help" role="status"></p>
-        <div id="nr-review-queue" class="nr-story-list"></div>
-      </section>
-      <section class="nr-surface">
-        <div class="nr-section-head"><div><span class="nr-kicker">APPROVAL CHECKLIST</span><h3>Before publishing</h3></div></div>
-        <div class="nr-checklist">
-          <label><input type="checkbox" disabled> Primary source or direct evidence logged</label>
-          <label><input type="checkbox" disabled> Material claims corroborated</label>
-          <label><input type="checkbox" disabled> Unknowns and conflicting reports disclosed</label>
-          <label><input type="checkbox" disabled> Sensitive details and personal information reviewed</label>
-          <label><input type="checkbox" disabled> Local relevance and reader impact are clear</label>
-          <label><input type="checkbox" disabled> Headline matches the confirmed evidence</label>
-        </div>
-        <p class="nr-help">Open a story's research file to complete the evidence record, then update its verification and pipeline states.</p>
-      </section>
-    </div>
+    <section class="nr-surface nr-desk">
+      <div class="nr-section-head"><div><h3>Review submissions</h3></div><span id="nr-review-queue-count" class="nr-count">0 stories</span></div>
+      <p id="nr-review-feedback" class="nr-help" role="status"></p>
+      <div id="nr-review-queue" class="nr-story-list"></div>
+    </section>
   </div>
 
   <div class="nr-view" id="nr-view-planner">
@@ -1502,7 +1529,7 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261204-reviewdesk2"></script>
+<script src="newsroom.js?v=20261207-storydesk1"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
 <script src="briefing.js?v=20261130p0b2"></script>

@@ -21,7 +21,10 @@
   const DEFAULT_DIGEST_TITLE = 'The Signal — Intelligence Brief';
   const CHANNEL_STATUS_LABELS = { draft: 'Draft', scheduled: 'Scheduled', published: 'Published', failed: 'Failed', held: 'Held', corrected: 'Corrected' };
 
+  let storedWorkspace = null;
   let state = loadState();
+  let deskEditing = null;
+  let deskInitial = null;
   let initialized = false;
   let focusTimer = null;
   let discoveryClustersCache = new Map();
@@ -47,7 +50,8 @@
 
   function loadState() {
     try {
-      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      storedWorkspace = localStorage.getItem(STORAGE_KEY);
+      const parsed = JSON.parse(storedWorkspace || 'null');
       if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.tasks)) return emptyState();
       return normalizeState(parsed);
     } catch (error) {
@@ -58,12 +62,17 @@
 
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const next = JSON.stringify(state);
+      localStorage.setItem(STORAGE_KEY, next);
+      storedWorkspace = next;
     } catch (error) {
       console.warn('[Newsroom] Could not save workspace:', error);
       setText('nr-copy-state', 'Workspace could not be saved. Export a backup before leaving.');
+      renderNewsroomMetrics();
+      return false;
     }
     renderNewsroomMetrics();
+    return true;
   }
 
   function id() {
@@ -182,8 +191,7 @@
   function sourceCount() {
     const sources = new Set();
     state.stories.forEach(story => {
-      if (story.source) sources.add(story.source.trim());
-      lines(story.research && story.research.sources).forEach(source => sources.add(source));
+      sourceLinesForStory(story).forEach(source => sources.add(source));
     });
     return sources.size;
   }
@@ -436,6 +444,15 @@
     const stories = reviewQueueStories();
     setText('nr-review-queue-count', stories.length + (stories.length === 1 ? ' story' : ' stories'));
     list.innerHTML = stories.length ? stories.map(story => {
+      if (!isDiscoveryStory(story) && document.getElementById('nr-desk-form')) {
+        return `
+          <article class="nr-story-card nr-editor-card" data-priority="${escapeHTML(story.priority)}">
+            <div class="nr-story-meta">${escapeHTML(DESK_ORIGINS[story.deskOrigin] || 'Newsroom')} · ${escapeHTML(story.topic)}</div>
+            <h4>${escapeHTML(story.title)}</h4>
+            <p class="nr-review-facts">${escapeHTML(clipAtWord(deskBody(story), 220) || 'No story text yet.')}</p>
+            <button type="button" aria-label="Review ${escapeHTML(story.title)}" onclick="openNewsroomDeskStory('${story.id}')">Open for review</button>
+          </article>`;
+      }
       const research = story.research || {};
       const discovery = isDiscoveryStory(story);
       const confirmed = !discovery || story.discoveryConfirmation === discoveryEvidence(story);
@@ -473,7 +490,7 @@
               : `<button type="button" onclick="markNewsroomReady('${story.id}')">Mark Ready</button>` : ''}
           </div>
         </article>`;
-    }).join('') : emptyMessage('Nothing needs review', 'Move a brief to Review in Story Queue, or track a candidate in Discovery Inbox.');
+    }).join('') : emptyMessage('Nothing to review yet', 'Write or paste a story, then send it to Review.');
   }
 
   function renderReviewHistory() {
@@ -538,7 +555,7 @@
   }
 
   function sourceLinesForStory(story) {
-    const values = [String(story.source || '').trim(), ...lines(story.research?.sources)].filter(Boolean);
+    const values = [String(story.source || '').trim(), ...lines(story.research?.sources), ...lines(Array.isArray(story.deskLinks) ? story.deskLinks.join('\n') : '')].filter(Boolean);
     const unique = new Map();
     for (const entry of values) {
       const match = entry.match(/https?:\/\/[^\s|]+/i);
@@ -630,6 +647,7 @@
     renderOverview();
     renderDiscovery();
     renderStoryQueue();
+    renderDeskStories();
     renderDossiers();
     renderReviewQueue();
     renderTasks();
@@ -637,6 +655,190 @@
     renderDistribution();
     const focus = document.getElementById('nr-week-focus');
     if (focus && document.activeElement !== focus) focus.value = state.focus || '';
+  }
+
+  const DESK_ORIGINS = {owner: 'You', ai: 'AI draft', contributor: 'Contributor draft'};
+
+  function deskBody(story) {
+    if (typeof story.deskArticle === 'string') return story.deskArticle;
+    return [story.research?.thesis, story.notes, story.research?.known, story.research?.analysis]
+      .filter(text => typeof text === 'string' && text.trim()).map(text => text.trim())
+      .filter((text, i, all) => all.indexOf(text) === i).join('\n\n');
+  }
+
+  function deskInputs() {
+    const read = key => document.getElementById('nr-desk-' + key).value.trim();
+    return {title: read('title'), body: read('body'), origin: read('origin'), sources: read('sources')};
+  }
+
+  function deskLinks(text, fromBody = false) {
+    const entries = fromBody ? [...text.matchAll(/https?:\/\/[^\s<>"\])]+/gi)]
+      .slice(0, 30).map(match => match[0].replace(/[.,;:!?]+$/, '')) : lines(text);
+    return entries.map(entry => {
+      if (entry.length > 2000 || /\s/.test(entry)) return '';
+      const href = safeExternalUrl(entry);
+      if (!href) return '';
+      const url = new URL(href);
+      return url.username || url.password ? '' : href;
+    });
+  }
+
+  function refreshDeskSources() {
+    const story = deskEditing ? getStory(deskEditing.id) : null;
+    const auto = deskLinks(deskInputs().body, true).filter(Boolean);
+    const links = sourceLinesForStory({
+      source: story?.source, research: story?.research, deskLinks: [...auto, ...deskLinks(deskInputs().sources).filter(Boolean)]
+    });
+    document.getElementById('nr-desk-existing').innerHTML = links.length
+      ? '<ul class="nr-review-list">' + links.slice(0, 15).map(link => '<li>' + reviewSourceLink(link) + '</li>').join('') + '</ul>'
+      : '<p class="nr-help">No source links attached yet.</p>';
+  }
+
+  function renderDeskStories() {
+    const list = document.getElementById('nr-desk-saved');
+    if (!list) return;
+    const saved = sortStories(state.stories.filter(story => story.status !== 'published' && !isDiscoveryStory(story)));
+    list.innerHTML = saved.length ? saved.map(story =>
+      '<article class="nr-story-card nr-editor-card"><div><strong>' + escapeHTML(story.title) +
+      '</strong><p class="nr-story-meta">' + escapeHTML(DESK_ORIGINS[story.deskOrigin] || 'Newsroom') +
+      ' · ' + escapeHTML(STATUS_LABELS[story.status] || 'Draft') + '</p></div>' +
+      '<button type="button" aria-label="Open ' + escapeHTML(story.title) +
+      '" onclick="openNewsroomDeskStory(\'' + story.id + '\')">Open</button></article>'
+    ).join('') : emptyMessage('No saved stories yet', 'Write or paste a story above.');
+  }
+
+  function loadDeskEditor(story) {
+    const form = document.getElementById('nr-desk-form');
+    if (!form) return;
+    form.reset();
+    deskEditing = story ? {id: story.id, snapshot: JSON.stringify(story)} : null;
+    document.getElementById('nr-desk-title').value = story?.title || '';
+    document.getElementById('nr-desk-body').value = story ? deskBody(story) : '';
+    document.getElementById('nr-desk-origin').value = Object.hasOwn(DESK_ORIGINS, story?.deskOrigin) ? story.deskOrigin : 'owner';
+    document.getElementById('nr-desk-sources').value = Array.isArray(story?.deskAddedSources) ? story.deskAddedSources.join('\n') : '';
+    document.getElementById('nr-desk-details').open = false;
+    const review = story && ['review', 'ready'].includes(story.status);
+    document.getElementById('nr-desk-approval').hidden = !review;
+    document.getElementById('nr-desk-approve').hidden = !review;
+    setText('nr-desk-heading', review ? 'Review story' : 'Write a story');
+    setText('nr-desk-feedback', '');
+    deskInitial = JSON.stringify(deskInputs());
+    refreshDeskSources();
+  }
+
+  function allowDeskSwitch() {
+    if (!deskInitial || deskInitial === JSON.stringify(deskInputs())) return true;
+    return window.confirm('Discard the unsaved changes in the story editor?');
+  }
+
+  window.startNewsroomDeskStory = function () {
+    if (!document.getElementById('nr-desk-form') || !allowDeskSwitch()) return;
+    loadDeskEditor(null);
+    window.setNewsroomView('write');
+    document.getElementById('nr-desk-title').focus();
+  };
+
+  window.openNewsroomDeskStory = function (storyId) {
+    const story = getStory(storyId);
+    if (!story || story.status === 'published' || !allowDeskSwitch()) return;
+    if (isDiscoveryStory(story)) {
+      window.openNewsroomResearch(storyId);
+      return;
+    }
+    loadDeskEditor(story);
+    window.setNewsroomView('write');
+    document.getElementById('nr-desk-title').focus();
+  };
+
+  function saveDeskStory(event) {
+    event.preventDefault();
+    const feedback = message => setText('nr-desk-feedback', message);
+    const action = event.submitter?.value || 'save';
+    if (!['save','review','approve'].includes(action)) return;
+    const input = deskInputs();
+    if (!input.title || input.title.length > 180 || !input.body || input.body.length > 40000 ||
+        !Object.hasOwn(DESK_ORIGINS, input.origin) || input.sources.length > 6000) {
+      feedback('Enter a headline and a story within the field limits.');
+      return;
+    }
+    const previous = deskEditing ? getStory(deskEditing.id) : null;
+    if (deskEditing && (!previous || previous.status === 'published' || isDiscoveryStory(previous) ||
+        JSON.stringify(previous) !== deskEditing.snapshot)) {
+      feedback('This story changed. Copy any unsaved edits, then reopen the latest version before continuing.');
+      return;
+    }
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== storedWorkspace) {
+        feedback('The workspace changed in another tab. Copy any unsaved edits, then reload before continuing.');
+        return;
+      }
+    } catch (error) {
+      feedback('Browser storage is unavailable. Copy the draft somewhere safe.');
+      return;
+    }
+
+    const added = deskLinks(input.sources);
+    if (added.length > 10 || added.some(link => !link)) {
+      document.getElementById('nr-desk-details').open = true;
+      feedback('Use up to 10 valid website links, one per line.');
+      return;
+    }
+    const now = new Date(Math.max(Date.now(), (Date.parse(previous?.updatedAt) || 0) + 1)).toISOString();
+    const story = {
+      ...(previous || {id: id(), topic: 'Orange County', priority: 'routine', source: '', research: {}, createdAt: now}),
+      title: input.title, notes: input.body, deskArticle: input.body, deskOrigin: input.origin,
+      deskAddedSources: added, deskLinks: [...new Set([...added, ...deskLinks(input.body, true).filter(Boolean)])],
+      status: action === 'save' && input.origin === 'owner' && !['review','ready'].includes(previous?.status)
+        ? 'drafting' : 'review',
+      confidence: 'reported', updatedAt: now
+    };
+
+    if (action === 'approve') {
+      if (!previous || !['review','ready'].includes(previous.status) || !document.getElementById('nr-desk-confirm').checked) {
+        feedback('Send the story to Review and confirm you checked this version before creating drafts.');
+        return;
+      }
+      if (previous.status === 'ready' && deskInitial === JSON.stringify(input)) {
+        const existing = state.briefings.find(briefing => briefing.packageKind === SINGLE_STORY_PACKAGE
+          && briefing.storyIds.includes(previous.id) && Date.parse(briefing.approvedAt) >= Date.parse(previous.updatedAt));
+        if (existing) {
+          currentDistributionChannel = 'website';
+          window.selectDistributionPackage(existing.id);
+          window.setNewsroomView('distribution');
+          return;
+        }
+      }
+      story.status = 'ready';
+      story.confidence = 'verified';
+      const blockers = storyReadinessBlockers(story, {requireReady:true});
+      if (blockers.length) {
+        document.getElementById('nr-desk-details').open = true;
+        feedback('Drafts not created. ' + blockers.join(' '));
+        return;
+      }
+    }
+
+    const before = structuredClone(state);
+    state.stories = previous ? state.stories.map(item => item.id === previous.id ? story : item) : [story, ...state.stories];
+    state.selectedStoryId = story.id;
+    if (action === 'approve') addDraftPackage(story.title, 'incident', input.body, [story], true, now);
+    if (!saveState()) {
+      state = before;
+      renderAll();
+      feedback('Could not save. Your text is still here; copy it before leaving this page.');
+      return;
+    }
+    loadDeskEditor(story);
+    renderAll();
+    if (action === 'approve') {
+      currentDistributionChannel = 'website';
+      window.setNewsroomView('distribution');
+    } else if (action === 'review' || (story.status === 'review' && !previous)) {
+      window.setNewsroomView('reviews');
+      setText('nr-review-feedback', 'Story saved for review on this device.');
+    } else {
+      feedback('Saved on this device.');
+    }
   }
 
   function captureStory(event) {
@@ -934,7 +1136,7 @@
   }
 
   function singleStoryLead(story) {
-    return paragraphFromLines(story.research?.known) || paragraphsFromText(story.notes)[0] || cleanSentence(story.title);
+    return (typeof story.deskArticle === 'string' && paragraphsFromText(story.deskArticle)[0]) || paragraphFromLines(story.research?.known) || paragraphsFromText(story.notes)[0] || cleanSentence(story.title);
   }
 
   function singleStorySources(story) {
@@ -947,8 +1149,8 @@
     }).filter(Boolean).slice(0, 4);
   }
 
-  function buildSingleStoryEditions(title, body, story) {
-    const articleBody = body
+  function buildSingleStoryEditions(title, body, story, plain = false) {
+    const articleBody = plain ? body : body
       .replace(/^---\s*\n[\s\S]*?\n---[ \t]*\n?/, '').trimStart()
       .replace(/^# [^\n]+\n+/, '')
       .replace(/^\*Incident Report · [^\n]* · By OC Scanner\*\n+/, '')
@@ -1132,7 +1334,7 @@
       return `<button class="nr-package-card${briefing.id === state.selectedBriefingId ? ' active' : ''}" type="button" onclick="selectDistributionPackage('${briefing.id}')">
         <span>${escapeHTML(briefing.publicationId)}</span><strong>${escapeHTML(briefing.title)}</strong><small>${escapeHTML(fullTimestamp(briefing.approvedAt))} · ${briefing.storyIds.length} stor${briefing.storyIds.length === 1 ? 'y' : 'ies'}</small><em data-status="${escapeHTML(status)}">${escapeHTML(packageStatusLabel(status))}</em>
       </button>`;
-    }).join('') : emptyMessage('No release packages', 'Generate a ready-only digest, complete the human approval gate, and create your first package.');
+    }).join('') : emptyMessage('No drafts yet', 'Review a story and approve it to make website and social drafts.');
 
     const briefing = selectedBriefing();
     const empty = document.getElementById('nr-distribution-empty');
@@ -1366,6 +1568,27 @@
     document.getElementById('nr-preview-markdown-button')?.classList.toggle('active', !formatted);
   };
 
+  function addDraftPackage(title, format, output, stories, plain = false, now = new Date().toISOString()) {
+    const single = format === 'incident';
+    const publicationId = createPublicationId();
+    const briefing = {
+      id: id(),
+      publicationId,
+      title,
+      format,
+      ...(single ? { packageKind: SINGLE_STORY_PACKAGE } : {}),
+      body: output,
+      storyIds: stories.map(story => story.id),
+      sourceCount: new Set(stories.flatMap(sourceLinesForStory)).size,
+      createdAt: now,
+      approvedAt: now,
+      channels: single ? buildSingleStoryEditions(title, output, stories[0], plain) : buildChannelEditions(title, output, stories, publicationId)
+    };
+    state.briefings.unshift(briefing);
+    state.selectedBriefingId = briefing.id;
+    addPublicationEvent(briefing, 'website', 'package approved', 'recorded', stories.length === 1 ? 'One story cleared for drafts' : stories.length + ' stories cleared for distribution');
+  }
+
   window.approveNewsroomDigest = function () {
     const output = document.getElementById('nr-digest-output').value.trim();
     const stories = currentDigestStoryIds.map(getStory).filter(Boolean);
@@ -1393,25 +1616,8 @@
       setText('nr-copy-state', 'Complete the human approval confirmation before creating a release package.');
       return;
     }
-    const now = new Date().toISOString();
-    const title = document.getElementById('nr-digest-title').value.trim() || 'The Signal — Intelligence Brief';
-    const publicationId = createPublicationId();
-    const briefing = {
-      id: id(),
-      publicationId,
-      title,
-      format,
-      ...(single ? { packageKind: SINGLE_STORY_PACKAGE } : {}),
-      body: output,
-      storyIds: stories.map(story => story.id),
-      sourceCount: new Set(stories.flatMap(sourceLinesForStory)).size,
-      createdAt: now,
-      approvedAt: now,
-      channels: single ? buildSingleStoryEditions(title, output, stories[0]) : buildChannelEditions(title, output, stories, publicationId)
-    };
-    state.briefings.unshift(briefing);
-    state.selectedBriefingId = briefing.id;
-    addPublicationEvent(briefing, 'website', 'package approved', 'recorded', stories.length + ' stories cleared for distribution');
+    const title = document.getElementById('nr-digest-title').value.trim() || DEFAULT_DIGEST_TITLE;
+    addDraftPackage(title, format, output, stories);
     saveState();
     currentDistributionChannel = 'website';
     document.getElementById('nr-digest-approval').checked = false;
@@ -1595,10 +1801,11 @@
   };
 
   window.setNewsroomView = function (view) {
-    const valid = ['overview', 'discovery', 'queue', 'research', 'reviews', 'planner', 'digest', 'distribution'];
+    const valid = ['overview', 'discovery', 'queue', 'research', 'reviews', 'write', 'planner', 'digest', 'distribution'];
     const target = valid.includes(view) ? view : 'reviews';
     document.querySelectorAll('.nr-view').forEach(element => element.classList.toggle('active', element.id === 'nr-view-' + target));
     document.querySelectorAll('.nr-tab').forEach(element => element.classList.toggle('active', element.dataset.nrView === target));
+    if (target === 'write') renderDeskStories();
     if (target === 'queue') renderStoryQueue();
     if (target === 'discovery') renderDiscovery();
     if (target === 'research') renderDossiers();
@@ -1739,6 +1946,16 @@
     }
     initialized = true;
     document.querySelectorAll('.nr-tab').forEach(tab => tab.addEventListener('click', () => window.setNewsroomView(tab.dataset.nrView)));
+    const deskForm = document.getElementById('nr-desk-form');
+    if (deskForm) {
+      loadDeskEditor(null);
+      deskForm.addEventListener('submit', saveDeskStory);
+      deskForm.addEventListener('input', event => {
+        if (event.target.id === 'nr-desk-confirm') return;
+        document.getElementById('nr-desk-confirm').checked = false;
+        if (event.target.id === 'nr-desk-body' || event.target.id === 'nr-desk-sources') refreshDeskSources();
+      });
+    }
     document.getElementById('nr-capture-form')?.addEventListener('submit', captureStory);
     document.getElementById('nr-dossier-form')?.addEventListener('submit', saveDossier);
     document.getElementById('nr-task-form')?.addEventListener('submit', addTask);
