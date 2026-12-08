@@ -64,8 +64,9 @@ test('opening existing saved data preserves roundup and single-story editions; J
 });
 
 if (process.env.INTELHQ_COMPAT_ONLY !== '1') {
-  test('Needs Review opens first; existing views remain under More or Drafts', () => {
-    assert.match(html, /data-nr-view="reviews" type="button">Needs Review/);
+  test('Review Submissions opens first; writing and drafts stay visible with legacy tools under More', () => {
+    assert.match(html, /data-nr-view="reviews" type="button">Review Submissions/);
+    assert.match(html, /data-nr-view="write" type="button">Write a Story/);
     assert.match(html, /class="nr-view active" id="nr-view-reviews"/);
     assert.match(html, /<summary>More<\/summary>[\s\S]*?data-nr-view="digest"/);
     assert.match(html, /data-nr-view="distribution" type="button">Drafts/);
