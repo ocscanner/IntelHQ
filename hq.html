@@ -108,9 +108,6 @@
 
 <!-- NAV TABS -->
 <div id="navgroups">
-  <div class="ngroup" data-g="agents">
-    <button class="ngbtn" onclick="openTopTab('agents')">💬 Agent Room <span class="nbadge" id="agents-badge" style="display:none"></span></button>
-  </div>
   <div class="ngroup" data-g="desk">
     <button class="ngbtn" onclick="toggleGroup('desk')">🗂 Newsroom <span class="ngcaret">▾</span></button>
     <div class="ngmenu" id="ngmenu-desk">
@@ -161,6 +158,7 @@
   <div class="ngroup" data-g="system">
     <button class="ngbtn" onclick="toggleGroup('system')">📶 System <span class="ngcaret">▾</span></button>
     <div class="ngmenu" id="ngmenu-system">
+      <button class="ngitem" data-p="agents">💬 Agent Room <span class="nbadge" id="agents-badge" style="display:none"></span></button>
       <button class="ngitem" data-p="aiops">AI Ops</button>
       <button class="ngitem" data-p="status">📶 Status</button>
     </div>
@@ -168,7 +166,6 @@
 </div>
 
 <div id="nav">
-  <button class="ntab" data-p="agents">💬 Agent Room</button>
   <button class="ntab" data-p="newsroom">🗂 Newsroom</button>
   <button class="ntab active" data-p="briefing">Briefing</button>
   <button class="ntab" data-p="streams">🎥 Streams</button>
@@ -186,6 +183,7 @@
   <button class="ntab" data-p="osint">🔍 OSINT</button>
   <button class="ntab" data-p="intel">🚨 Intel <span class="nbadge" id="alert-badge" style="display:none">!</span></button>
   <button class="ntab" data-p="heldops">🛡 Held: Protective Ops</button>
+  <button class="ntab" data-p="agents">💬 Agent Room</button>
   <button class="ntab" data-p="aiops">AI Ops</button>
   <button class="ntab" data-p="status">📶 Status</button>
   <button class="ntab" data-p="income">💵 Income</button>
@@ -1548,13 +1546,13 @@
 <script src="newsroom.js?v=20261207-storydesk2"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
-<script src="briefing.js?v=20261221b"></script>
+<script src="briefing.js?v=20261222a"></script>
 <script src="assets/ocs-basemap.js?v=20261129a"></script>
 <script src="global-intel.js?v=20261129g"></script>
 <script src="held-ops.js?v=20261129a"></script>
 <script src="ai-ops.js?v=20261130p0b2"></script>
 <script src="agent-room.js?v=20261222a"></script>
-<script src="hq.js?v=20261222a"></script>
+<script src="hq.js?v=20261221b"></script>
 <script src="elections/paste.js?v=20261103i"></script>
 <script src="elections/netcalls.js?v=20261103i"></script>
 <script src="elections/callgraphic.js?v=20261103i"></script>

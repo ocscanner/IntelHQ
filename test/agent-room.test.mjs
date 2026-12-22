@@ -70,9 +70,9 @@ test("who's who names every agent the room can show, with a job for each",()=>{
  for(const a of AGENTS){assert.ok(a.name&&a.runs&&a.job,a.key);assert.equal(LABELS[a.key],a.name);}
  const names=AGENTS.map(a=>a.name.toLowerCase());assert.equal(new Set(names).size,names.length);
 });
-test('Agent Room is the first button in the top bar and appears once there',()=>{
- const html=fs.readFileSync('hq.html','utf8'),groups=html.slice(html.indexOf('<div id="navgroups">'),html.indexOf('<div id="nav">'));
- assert.match(groups,/^<div id="navgroups">\s*<div class="ngroup" data-g="agents">\s*<button class="ngbtn" onclick="openTopTab\('agents'\)">/);
- assert.equal((groups.match(/agents/g)||[]).length,3);assert.equal((html.match(/id="agents-badge"/g)||[]).length,1);
- assert.match(fs.readFileSync('hq.js','utf8'),/agents:'agents'/);
+test('Agent Room is the first entry in the sidebar, and its count has one home in the old menu',()=>{
+ const nav=fs.readFileSync('briefing.js','utf8'),model=nav.slice(nav.indexOf('const NAV = ['),nav.indexOf('];',nav.indexOf('const NAV = [')));
+ assert.match(model,/^const NAV = \[\s*\{ key: 'agents', label: 'Agent Room'/);
+ assert.equal((model.match(/key: 'agents'/g)||[]).length,1);
+ assert.equal((fs.readFileSync('hq.html','utf8').match(/id="agents-badge"/g)||[]).length,1);
 });
