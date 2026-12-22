@@ -52,6 +52,7 @@
 
   // ── Navigation model (same tabs and groups as before) ─────────────────────
   const NAV = [
+    { key: 'agents', label: 'Agent Room', icon: 'doc', badge: 'agents' },
     { key: 'briefing', label: 'Briefing', icon: 'grid' },
     { group: 'newsroom', label: 'Newsroom', icon: 'doc', badge: 'review', items: [
       ['newsroom:overview', 'Command Desk'], ['newsroom:discovery', 'Discovery Inbox'], ['newsroom:queue', 'Story Queue'],
@@ -65,7 +66,6 @@
     { group: 'news', label: 'News & Weather', icon: 'paper', items: [
       ['news', 'Live News'], ['weather', 'Weather'], ['liveries', 'Special Liveries']] },
     { key: 'income', label: 'Income', icon: 'dollar' },
-    { key: 'agents', label: 'Agent Room', icon: 'doc', badge: 'agents' },
     { key: 'aiops', label: 'AI Ops', icon: 'pulse' },
     { key: 'status', label: 'Status', icon: 'pulse', badge: 'failing' },
   ];
