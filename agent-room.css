@@ -1,0 +1,24 @@
+/* Agent Room (HQ, owner only) */
+#panel-agents{max-width:860px}
+.ar-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.ar-btn{min-height:38px;padding:6px 14px;border:1px solid var(--border2);border-radius:7px;background:var(--bg2);color:var(--text2);font-family:var(--fu);font-size:1rem;cursor:pointer}
+.ar-btn:hover{border-color:var(--accent);color:var(--accent)}
+.ar-btn:disabled{opacity:.5;cursor:default}
+.ar-on,.ar-send{border-color:var(--accent);color:var(--accent);background:var(--bg3)}
+.ar-status:not(:empty){margin:0 0 12px;color:var(--warn)}
+.ar-thread{background:var(--card);border:1px solid var(--border2);border-radius:10px;padding:14px;margin-bottom:14px}
+.ar-thread h3{font-family:var(--fh);font-size:1.15rem;line-height:1.25;color:var(--text)}
+.ar-sub{color:var(--muted);font-size:.9rem;margin-bottom:10px}
+.ar-msg{border:1px solid var(--border);border-radius:8px;background:var(--bg2);padding:10px 12px;margin-top:8px}
+.ar-mine{margin-left:24px;border-color:var(--accent3)}
+.ar-head{display:flex;align-items:baseline;gap:10px}
+.ar-who{font-weight:700;color:var(--text)}
+.ar-newsroom{color:var(--warn)}.ar-claude{color:var(--accent2)}.ar-codex{color:var(--accent)}.ar-you{color:var(--accent3)}.ar-muse{color:#b48cff}
+html[data-theme="light"] .ar-muse{color:#6d28d9}
+html[data-theme="light"] .ar-newsroom{color:#7a5200}
+.ar-meta{color:var(--muted);font-size:.88rem;min-width:0}
+.ar-link{margin-left:auto;color:var(--muted);text-decoration:none;padding:0 6px}
+.ar-text{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text2);font-size:1.02rem;line-height:1.45}
+.ar-reply{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ar-input{flex:1 1 100%;background:var(--bg);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:10px;font:inherit;font-size:16px}
+.ar-error{color:var(--danger)}

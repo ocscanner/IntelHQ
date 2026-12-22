@@ -5,12 +5,13 @@
   "observability": {
     "enabled": true
   },
-  // Static files are served as before. hq-worker.js only handles /gi/* (Global Intelligence).
+  // Static files are served as before. hq-worker.js handles /gi/* (Global Intelligence), /ops/digest
+  // and /agents/* (Agent Room; needs the Worker secret AGENT_ROOM_GITHUB_TOKEN).
   "main": "hq-worker.js",
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/gi/*", "/ops/digest"]
+    "run_worker_first": ["/gi/*", "/ops/digest", "/agents/*"]
   },
   // Global Intelligence (workers/ocs-global-intel). Deploy that Worker before this one.
   "services": [

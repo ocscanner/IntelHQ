@@ -2907,6 +2907,7 @@ function activateTab(pid){
   if (typeof syncGroupNav === 'function') syncGroupNav(pid);
   if (typeof window.onTabActivated === 'function') window.onTabActivated(pid); // sidebar + Briefing (briefing.js)
   if (pid === 'aiops') AIOps.open();
+  if (pid === 'agents') AgentRoom.open(); else AgentRoom.close();
   if (pid === 'newsroom' && typeof initNewsroom === 'function') {
     initNewsroom();
   }
@@ -2990,7 +2991,7 @@ const TAB_GROUP = {
   space:'intel', military:'intel', osint:'intel', intel:'intel',
   news:'news', weather:'news',
   elections:'elections',
-  status:'system', aiops:'system',
+  status:'system', aiops:'system', agents:'system',
   income:'business',
 };
 function toggleGroup(g){
@@ -3032,7 +3033,7 @@ function syncGroupNav(pid){
 // Open the tab specified in the URL hash (from portal quick-launch links)
 function openHashTab(){
   const hash = (location.hash || '').replace('#','');
-  const valid = ['briefing','liveries','newsroom','streams','news','traffic','radar','space','military','elections','weather','firecams','storm','global','heldops','osint','intel','status','aiops','income'];
+  const valid = ['briefing','liveries','newsroom','streams','news','traffic','radar','space','military','elections','weather','firecams','storm','global','heldops','osint','intel','status','aiops','agents','income'];
   if (valid.includes(hash)) activateTab(hash);
 }
 window.addEventListener('hashchange', openHashTab);
