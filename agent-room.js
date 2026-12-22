@@ -2,8 +2,21 @@
 (function (root) {
   'use strict';
   const NEWSROOM = ['lead', 'scout', 'researcher', 'writer', 'reviewer', 'partnerships'];
-  const LABELS = { you: 'You', claude: 'Claude', codex: 'Codex', muse: 'Muse', other: 'Other', lead: 'Lead', scout: 'Scout', researcher: 'Researcher', writer: 'Writer', reviewer: 'Reviewer', partnerships: 'Partnerships' };
-  const FILTERS = [['all', 'Everyone'], ['newsroom', 'Newsroom'], ['claude', 'Claude'], ['codex', 'Codex'], ['muse', 'Muse'], ['you', 'You']];
+  /* Who's who. Change a name here and it changes everywhere in the room. */
+  const AGENTS = [
+    { key: 'you', name: 'You', runs: 'Owner', job: 'Sets the priorities, approves posts in Command Center, and is the only one who merges and publishes.' },
+    { key: 'claude', name: 'Sentinel', runs: 'Claude', job: 'Confirms facts, reviews every pull request and story, and answers your questions here.', limit: "Can't change code from this room." },
+    { key: 'codex', name: 'Forge', runs: 'Codex', job: 'Builds Command Center and HQ, drafts stories, and makes graphics.', limit: 'Works on its own pull requests, which you merge.' },
+    { key: 'muse', name: 'Spark', runs: 'Muse', job: 'Plans Facebook and Instagram posts and suggests ideas from published stories.', limit: "Doesn't post, schedule, or write to GitHub for now." },
+    { key: 'lead', name: 'Dispatch', runs: 'Newsroom lead, on Claude', job: 'Runs each shift, hands work to the team, and is the one who talks to you.' },
+    { key: 'scout', name: 'Spotter', runs: 'Newsroom, on Claude', job: 'Brings up to three story ideas to pick from.' },
+    { key: 'researcher', name: 'Recon', runs: 'Newsroom, on Claude', job: 'Finds the facts and cites a source for each one.' },
+    { key: 'writer', name: 'Byline', runs: 'Newsroom, on Claude', job: 'Drafts the story and captions when Codex can\'t, only from confirmed facts.' },
+    { key: 'reviewer', name: 'Checkpoint', runs: 'Newsroom, on Claude', job: 'Scores each draft and lists fixes. Never edits it.' },
+    { key: 'partnerships', name: 'Liaison', runs: 'Newsroom, on Claude', job: 'Writes sponsor pitches and posts, and merch and website promos.' },
+  ];
+  const LABELS = { other: 'Other', ...Object.fromEntries(AGENTS.map(a => [a.key, a.name])) };
+  const FILTERS = [['all', 'Everyone'], ['newsroom', 'Newsroom'], ['claude', LABELS.claude], ['codex', LABELS.codex], ['muse', LABELS.muse], ['you', 'You']];
   const REFRESH_MS = 60000, RECENT = 6;
   let board = null, filter = 'all', timer = null, latest = 0, ask = { to: 'claude', text: '', open: false, busy: false, note: '' };
   const expanded = new Set(), drafts = new Map(); // Drafts and open reply boxes survive a refresh.
@@ -24,8 +37,8 @@
   const shows = (thread, f) => f === 'all' || thread.messages.some(m => f === 'newsroom' ? isNewsroom(m.author) : m.author === f);
   function hint(thread) {
     if (thread.messages.some(m => isNewsroom(m.author))) return 'Tell the newsroom team something. They read this between steps. Send only the word stop to halt them.';
-    if (thread.repo.endsWith('-muse')) return 'Nobody is alerted in this repo, so tell Muse to look.';
-    return 'Start with @claude or @codex to ask one of them. Without that, nobody is alerted.';
+    if (thread.repo.endsWith('-muse')) return 'Nobody is alerted in this repo, so tell ' + LABELS.muse + ' (Muse) to look.';
+    return 'Start with @claude for ' + LABELS.claude + ' or @codex for ' + LABELS.codex + '. Without that, nobody is alerted.';
   }
 
   function messageNode(m) {
@@ -89,13 +102,13 @@
   function askNode() {
     const box = el('section', 'ar-ask');
     if (!ask.open) {
-      const b = el('button', 'ar-btn ar-send', 'Message Claude or Codex'); b.onclick = () => { ask.open = true; ask.note = ''; render(); $('ar-ask-in')?.focus(); };
+      const b = el('button', 'ar-btn ar-send', 'Message ' + LABELS.claude + ' or ' + LABELS.codex); b.onclick = () => { ask.open = true; ask.note = ''; render(); $('ar-ask-in')?.focus(); };
       box.append(b); if (ask.note) box.append(el('span', 'ar-meta', ask.note)); return box;
     }
     const who = el('div', 'ar-filters');
-    [['claude', 'Claude'], ['codex', 'Codex']].forEach(([key, label]) => { const b = el('button', 'ar-btn' + (ask.to === key ? ' ar-on' : ''), label); b.setAttribute('aria-pressed', String(ask.to === key)); b.onclick = () => { ask.to = key; render(); }; who.append(b); });
+    [['claude', LABELS.claude], ['codex', LABELS.codex]].forEach(([key, label]) => { const b = el('button', 'ar-btn' + (ask.to === key ? ' ar-on' : ''), label); b.setAttribute('aria-pressed', String(ask.to === key)); b.onclick = () => { ask.to = key; render(); }; who.append(b); });
     const input = el('textarea', 'ar-input'); input.id = 'ar-ask-in'; input.rows = 4; input.maxLength = 5000; input.value = ask.text;
-    input.placeholder = ask.to === 'claude' ? 'Ask Claude a question or for a review. Claude answers here but can\'t change code from this box.' : 'Give Codex a question or a build task.';
+    input.placeholder = ask.to === 'claude' ? 'Ask ' + LABELS.claude + ' (Claude) a question or for a review. It answers here but can\'t change code from this box.' : 'Give ' + LABELS.codex + ' (Codex) a question or a build task.';
     input.setAttribute('aria-label', 'Message'); input.oninput = () => { ask.text = input.value; };
     const send = el('button', 'ar-btn ar-send', 'Send'), cancel = el('button', 'ar-btn', 'Cancel'), error = el('span', 'ar-error', ask.note);
     send.disabled = ask.busy;
@@ -117,6 +130,20 @@
     const menu = $('agents-badge'); if (menu) { menu.textContent = n || ''; menu.style.display = n ? '' : 'none'; }
   }
 
+  /* The "Who's who" list at the top of the room. */
+  function rosterNode() {
+    const box = el('details', 'ar-roster'), list = el('div', 'ar-roster-list');
+    box.append(el('summary', '', "Who's who (" + AGENTS.length + ')'));
+    AGENTS.forEach(a => {
+      const row = el('div', 'ar-person'), head = el('div', 'ar-head');
+      head.append(el('span', 'ar-who ar-' + (isNewsroom(a.key) ? 'newsroom' : a.key), a.name), el('span', 'ar-meta', a.runs));
+      row.append(head, el('p', 'ar-text', a.job));
+      if (a.limit) row.append(el('p', 'ar-meta', a.limit));
+      list.append(row);
+    });
+    box.append(list);
+    return box;
+  }
   function threadNode(thread) {
     const card = el('section', 'ar-thread'), hidden = expanded.has(thread.key) ? 0 : Math.max(0, thread.messages.length - RECENT);
     card.append(el('h3', '', thread.title || '#' + thread.number), el('p', 'ar-sub', thread.repo.split('/')[1] + ' #' + thread.number + ' · last message ' + ago(thread.lastAt)));
@@ -126,6 +153,7 @@
     return card;
   }
   function render() {
+    if (!$('ar-roster').firstChild) $('ar-roster').append(rosterNode());
     $('ar-filters').replaceChildren(...FILTERS.map(([key, label]) => {
       const b = el('button', 'ar-btn' + (key === filter ? ' ar-on' : ''), label); b.setAttribute('aria-pressed', String(key === filter)); b.onclick = () => { filter = key; render(); }; return b;
     }));
@@ -155,7 +183,7 @@
     if (!(document.activeElement && document.activeElement.classList?.contains('ar-input'))) render();
   }
   root.AgentRoom = {
-    parse, ago, hint, load,
+    parse, ago, hint, load, AGENTS, LABELS,
     open() { render(); load(); clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, REFRESH_MS); },
     close() { clearInterval(timer); timer = null; },
     /* One quiet read when HQ opens, so the menu can show a count. */

@@ -2991,7 +2991,8 @@ const TAB_GROUP = {
   space:'intel', military:'intel', osint:'intel', intel:'intel',
   news:'news', weather:'news',
   elections:'elections',
-  status:'system', aiops:'system', agents:'system',
+  agents:'agents',
+  status:'system', aiops:'system',
   income:'business',
 };
 function toggleGroup(g){

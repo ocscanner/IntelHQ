@@ -32,3 +32,9 @@ html[data-theme="light"] .ar-tag{color:#7a5200}
 .ar-wait a.ar-btn{text-decoration:none;display:inline-flex;align-items:center}
 .ar-ask{margin-bottom:14px}
 .ar-ask .ar-meta{margin-left:10px}
+.ar-roster{border:1px solid var(--border2);border-radius:10px;background:var(--card);padding:10px 14px;margin-bottom:12px}
+.ar-roster summary{cursor:pointer;font-family:var(--fh);font-size:1.1rem;color:var(--text);min-height:32px;display:flex;align-items:center}
+.ar-roster-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-top:8px}
+.ar-person{border:1px solid var(--border);border-radius:8px;background:var(--bg2);padding:10px 12px}
+.ar-person .ar-text{font-size:.98rem;margin-top:4px}
+.ar-person > .ar-meta{display:block;margin-top:4px}

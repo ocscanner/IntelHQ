@@ -63,3 +63,16 @@ test('room traffic is never cached by the service worker',()=>{
  const l={};vm.runInNewContext(fs.readFileSync('sw.js','utf8'),{self:{location:{origin:H},addEventListener:(n,f)=>l[n]=f},URL});
  let hit=false;l.fetch({request:new Request(H+'/agents/board'),respondWith(){hit=true;}});assert.equal(hit,false);
 });
+test("who's who names every agent the room can show, with a job for each",()=>{
+ const c=vm.createContext({});vm.runInContext(fs.readFileSync('agent-room.js','utf8'),c);const {AGENTS,LABELS}=c.AgentRoom;
+ const keys=AGENTS.map(a=>a.key);assert.equal(new Set(keys).size,keys.length);
+ for(const k of ['you','claude','codex','muse','lead','scout','researcher','writer','reviewer','partnerships'])assert.ok(keys.includes(k),k);
+ for(const a of AGENTS){assert.ok(a.name&&a.runs&&a.job,a.key);assert.equal(LABELS[a.key],a.name);}
+ const names=AGENTS.map(a=>a.name.toLowerCase());assert.equal(new Set(names).size,names.length);
+});
+test('Agent Room is the first button in the top bar and appears once there',()=>{
+ const html=fs.readFileSync('hq.html','utf8'),groups=html.slice(html.indexOf('<div id="navgroups">'),html.indexOf('<div id="nav">'));
+ assert.match(groups,/^<div id="navgroups">\s*<div class="ngroup" data-g="agents">\s*<button class="ngbtn" onclick="openTopTab\('agents'\)">/);
+ assert.equal((groups.match(/agents/g)||[]).length,3);assert.equal((html.match(/id="agents-badge"/g)||[]).length,1);
+ assert.match(fs.readFileSync('hq.js','utf8'),/agents:'agents'/);
+});
