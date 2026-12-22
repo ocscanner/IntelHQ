@@ -1,11 +1,11 @@
 /* Agent Room: the AI agents' conversations, newest activity on top. Owner only (HQ). Data: hq-worker.js /agents/*. */
 (function (root) {
   'use strict';
-  const NEWSROOM = ['lead', 'researcher', 'writer', 'reviewer', 'partnerships'];
-  const LABELS = { you: 'You', claude: 'Claude', codex: 'Codex', muse: 'Muse', other: 'Other', lead: 'Lead', researcher: 'Researcher', writer: 'Writer', reviewer: 'Reviewer', partnerships: 'Partnerships' };
+  const NEWSROOM = ['lead', 'scout', 'researcher', 'writer', 'reviewer', 'partnerships'];
+  const LABELS = { you: 'You', claude: 'Claude', codex: 'Codex', muse: 'Muse', other: 'Other', lead: 'Lead', scout: 'Scout', researcher: 'Researcher', writer: 'Writer', reviewer: 'Reviewer', partnerships: 'Partnerships' };
   const FILTERS = [['all', 'Everyone'], ['newsroom', 'Newsroom'], ['claude', 'Claude'], ['codex', 'Codex'], ['muse', 'Muse'], ['you', 'You']];
   const REFRESH_MS = 60000, RECENT = 6;
-  let board = null, filter = 'all', timer = null, latest = 0;
+  let board = null, filter = 'all', timer = null, latest = 0, ask = { to: 'claude', text: '', open: false, busy: false, note: '' };
   const expanded = new Set(), drafts = new Map(); // Drafts and open reply boxes survive a refresh.
 
   const $ = id => document.getElementById(id);
@@ -17,8 +17,8 @@
   }
   /* "Writer to Reviewer (T-001): text" → who it's to, the task, and the text on its own. */
   function parse(message) {
-    const p = isNewsroom(message.author) && /^\w+ to ([\w ]+) \((T-\d+)\):\s*([\s\S]*)$/.exec(message.text);
-    if (!p) return { meta: '', text: message.text };
+    const p = /^\w+ to ([\w ]+) \((T-\d+)\):\s*([\s\S]*)$/.exec(message.text);
+    if (!p || !(isNewsroom(message.author) || ['codex', 'muse'].includes(message.author))) return { meta: '', text: message.text };
     return { meta: 'to ' + (p[1] === 'Christian' ? 'you' : p[1]) + (p[2] === 'T-000' ? '' : ' · ' + p[2]), text: p[3] };
   }
   const shows = (thread, f) => f === 'all' || thread.messages.some(m => f === 'newsroom' ? isNewsroom(m.author) : m.author === f);
@@ -52,14 +52,71 @@
       if (!input.value.trim()) return;
       send.disabled = true; error.textContent = '';
       try {
-        const r = await fetch('/agents/replies', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-HQ-Room': '1' }, body: JSON.stringify({ repo: thread.repo, number: thread.number, body: input.value.trim() }) });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The reply wasn't posted.");
+        await post('/agents/replies', { repo: thread.repo, number: thread.number, body: input.value.trim() });
         drafts.delete(thread.key); await load();
       } catch (e) { error.textContent = e.message; send.disabled = false; }
     };
     box.append(input, send, cancel, error);
     return box;
   }
+  async function post(path, body) {
+    const r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-HQ-Room': '1' }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || "That wasn't posted.");
+    return data;
+  }
+  /* What needs you: newsroom questions and finished work, tasks labeled for you, and pull requests ready to merge. */
+  function waitingNode(item) {
+    const row = el('div', 'ar-wait'), what = el('div', 'ar-wait-text');
+    const label = { newsroom: 'Newsroom', task: 'Your task', merge: 'Ready to merge' }[item.kind] || 'For you';
+    what.append(el('span', 'ar-tag', label), el('span', '', item.text), el('span', 'ar-meta', [item.task && item.task !== 'T-000' ? item.task : item.kind === 'newsroom' ? '' : item.repo.split('/')[1] + ' #' + item.number, ago(item.at)].filter(Boolean).join(' · ')));
+    row.append(what);
+    const go = (text, act) => { const b = el('button', 'ar-btn', text); b.onclick = () => act(b); row.append(b); };
+    if (item.kind === 'newsroom') {
+      go('Reply', () => { const key = item.repo + '#' + item.number; if (!drafts.get(key)) drafts.set(key, item.task + ': '); filter = 'all'; render(); const box = $('ar-in-' + key); box?.scrollIntoView({ block: 'center' }); box?.focus(); });
+      go('Got it', async b => { b.disabled = true; try { await post('/agents/replies', { repo: item.repo, number: item.number, body: item.task + ': got it.' }); await load(); } catch (e) { b.disabled = false; $('ar-status').textContent = e.message; } });
+    } else if (/^https:\/\/github\.com\//.test(item.url || '')) {
+      const a = el('a', 'ar-btn', 'Open'); a.href = item.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; row.append(a);
+    }
+    return row;
+  }
+  function topNode() {
+    const box = el('section', 'ar-top'), items = board?.waiting || [];
+    box.append(el('h3', '', items.length ? 'Needs you (' + items.length + ')' : 'Nothing needs you'));
+    items.forEach(i => box.append(waitingNode(i)));
+    return box;
+  }
+  function askNode() {
+    const box = el('section', 'ar-ask');
+    if (!ask.open) {
+      const b = el('button', 'ar-btn ar-send', 'Message Claude or Codex'); b.onclick = () => { ask.open = true; ask.note = ''; render(); $('ar-ask-in')?.focus(); };
+      box.append(b); if (ask.note) box.append(el('span', 'ar-meta', ask.note)); return box;
+    }
+    const who = el('div', 'ar-filters');
+    [['claude', 'Claude'], ['codex', 'Codex']].forEach(([key, label]) => { const b = el('button', 'ar-btn' + (ask.to === key ? ' ar-on' : ''), label); b.setAttribute('aria-pressed', String(ask.to === key)); b.onclick = () => { ask.to = key; render(); }; who.append(b); });
+    const input = el('textarea', 'ar-input'); input.id = 'ar-ask-in'; input.rows = 4; input.maxLength = 5000; input.value = ask.text;
+    input.placeholder = ask.to === 'claude' ? 'Ask Claude a question or for a review. Claude answers here but can\'t change code from this box.' : 'Give Codex a question or a build task.';
+    input.setAttribute('aria-label', 'Message'); input.oninput = () => { ask.text = input.value; };
+    const send = el('button', 'ar-btn ar-send', 'Send'), cancel = el('button', 'ar-btn', 'Cancel'), error = el('span', 'ar-error', ask.note);
+    send.disabled = ask.busy;
+    cancel.onclick = () => { ask = { ...ask, open: false, note: '' }; render(); };
+    send.onclick = async () => {
+      if (!ask.text.trim() || ask.busy) return;
+      ask.busy = true; send.disabled = true; error.textContent = '';
+      try { const r = await post('/agents/ask', { to: ask.to, body: ask.text.trim() }); ask = { to: ask.to, text: '', open: false, busy: false, note: 'Sent as #' + r.number + '. Answers show up below.' }; await load(); render(); }
+      catch (e) { ask.busy = false; ask.note = e.message; error.textContent = e.message; send.disabled = false; }
+    };
+    const actions = el('div', 'ar-reply'); actions.append(input, send, cancel, error);
+    box.append(who, actions); return box;
+  }
+  /* The count beside Agent Room in the menus. */
+  function badge() {
+    const n = board?.waiting?.length || 0;
+    root.agentRoomWaiting = n;
+    document.querySelectorAll('#sidenav [data-badge="agents"]').forEach(b => { b.textContent = n || ''; b.className = 'sn-badge' + (n ? ' amber' : ''); });
+    const menu = $('agents-badge'); if (menu) { menu.textContent = n || ''; menu.style.display = n ? '' : 'none'; }
+  }
+
   function threadNode(thread) {
     const card = el('section', 'ar-thread'), hidden = expanded.has(thread.key) ? 0 : Math.max(0, thread.messages.length - RECENT);
     card.append(el('h3', '', thread.title || '#' + thread.number), el('p', 'ar-sub', thread.repo.split('/')[1] + ' #' + thread.number + ' · last message ' + ago(thread.lastAt)));
@@ -73,24 +130,26 @@
       const b = el('button', 'ar-btn' + (key === filter ? ' ar-on' : ''), label); b.setAttribute('aria-pressed', String(key === filter)); b.onclick = () => { filter = key; render(); }; return b;
     }));
     if (!board) return;
+    $('ar-top').replaceChildren(topNode(), askNode());
     const threads = board.threads.filter(t => shows(t, filter));
     $('ar-threads').replaceChildren(...(threads.length ? threads.map(threadNode) : [el('p', 'ar-sub', 'Nothing in the last 7 days.')]));
   }
   async function load() {
-    const call = ++latest;
+    const call = ++latest; let setup = false;
     if (!board) $('ar-status').textContent = 'Loading…';
     try {
       const r = await fetch('/agents/board', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(20000) });
       const data = await r.json().catch(() => ({}));
       if (call !== latest) return;
+      if (data.setup) setup = true; // Waiting for the owner, not a failing source.
       if (!r.ok) throw new Error(data.setup ? 'Almost ready. Add the GitHub token in Cloudflare as the secret AGENT_ROOM_GITHUB_TOKEN and the room fills in.' : data.error || "The room couldn't be loaded. Refresh HQ to sign in again.");
-      board = data;
+      board = data; badge();
       $('ar-status').textContent = data.unavailable.length ? "Couldn't read " + data.unavailable.map(x => x.split('/')[1]).join(', ') + '. The token may not cover it.' : '';
       if (typeof markHealth === 'function') markHealth('Agent Room', true);
     } catch (e) {
       if (call !== latest) return;
       $('ar-status').textContent = e.message;
-      if (typeof markHealth === 'function') markHealth('Agent Room', false, e.message);
+      if (!setup && typeof markHealth === 'function') markHealth('Agent Room', false, e.message);
     }
     // Don't rebuild the page under someone who is typing.
     if (!(document.activeElement && document.activeElement.classList?.contains('ar-input'))) render();
@@ -99,5 +158,7 @@
     parse, ago, hint, load,
     open() { render(); load(); clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, REFRESH_MS); },
     close() { clearInterval(timer); timer = null; },
+    /* One quiet read when HQ opens, so the menu can show a count. */
+    peek() { if (!board) load().catch(() => {}); },
   };
 })(typeof window === 'undefined' ? globalThis : window);

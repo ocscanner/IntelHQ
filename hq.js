@@ -3037,6 +3037,7 @@ function openHashTab(){
   if (valid.includes(hash)) activateTab(hash);
 }
 window.addEventListener('hashchange', openHashTab);
+setTimeout(() => AgentRoom.peek(), 4000); // Count for the Agent Room menu item.
 openHashTab();
 
 /* ══════════════════════════════════════
