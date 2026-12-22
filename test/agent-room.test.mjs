@@ -69,10 +69,26 @@ test("who's who names every agent the room can show, with a job for each",()=>{
  for(const k of ['you','claude','codex','muse','lead','scout','researcher','writer','reviewer','partnerships'])assert.ok(keys.includes(k),k);
  for(const a of AGENTS){assert.ok(a.name&&a.runs&&a.job,a.key);assert.equal(LABELS[a.key],a.name);}
  const names=AGENTS.map(a=>a.name.toLowerCase());assert.equal(new Set(names).size,names.length);
+ assert.deepEqual([...c.AgentRoom.HANDLES],['@claude','@codex','@muse']);
+});
+test('a handle button puts one handle at the front of a reply',()=>{
+ const c=vm.createContext({});vm.runInContext(fs.readFileSync('agent-room.js','utf8'),c);const w=c.AgentRoom.withHandle;
+ assert.equal(w('',"@claude"),'@claude ');assert.equal(w('fix the map','@codex'),'@codex fix the map');
+ assert.equal(w('@claude fix the map','@codex'),'@codex fix the map');assert.equal(w('@codex, @claude: hi','@claude'),'@claude hi');
+ assert.equal(w('ask @claude later','@codex'),'@codex ask @claude later');
 });
 test('Agent Room is the first entry in the sidebar, and its count has one home in the old menu',()=>{
  const nav=fs.readFileSync('briefing.js','utf8'),model=nav.slice(nav.indexOf('const NAV = ['),nav.indexOf('];',nav.indexOf('const NAV = [')));
  assert.match(model,/^const NAV = \[\s*\{ key: 'agents', label: 'Agent Room'/);
  assert.equal((model.match(/key: 'agents'/g)||[]).length,1);
  assert.equal((fs.readFileSync('hq.html','utf8').match(/id="agents-badge"/g)||[]).length,1);
+});
+test("an @claude answer from the GitHub Action shows as Claude's reply, not its status line",async()=>{
+ const src=fs.readFileSync('hq-worker.js','utf8');
+ const m=await import('data:text/javascript;base64,'+Buffer.from(src+'\nexport {actionAnswer as __a, roomAuthor as __r};').toString('base64'));
+ const body="**Claude finished @ocscanner's task in 11s** —— [View job](https://github.com/x)\n\n---\nClaude: I agree.\n\n---\n_footer_";
+ const a=m.__a('github-actions[bot]',body);assert.ok(a.startsWith('Claude: I agree.'));assert.equal(m.__r('github-actions[bot]',a),'claude');
+ assert.equal(m.__a('github-actions[bot]','Claude: reviewed abc1234.'),'Claude: reviewed abc1234.');
+ assert.equal(m.__a('someone','**Claude finished x**\n\n---\nhi'),'**Claude finished x**\n\n---\nhi');
+ assert.ok(m.__a('github-actions[bot]',"**Claude finished a task** —— [View job](x)\n\n---\nDone, no prefix.").startsWith('Claude: Done'));
 });

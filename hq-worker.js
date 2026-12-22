@@ -115,6 +115,15 @@ async function github(path, token, body) {
   return r.json();
 }
 
+// An @claude answer from the Claude GitHub Action opens with a status line ("**Claude finished …** —— [View job]")
+// and a --- rule, then Claude's reply. Keep only the reply, so it shows as Claude's and isn't cut at the rule.
+function actionAnswer(login, body) {
+  const text = body || '';
+  if ((login || '').toLowerCase() !== 'github-actions[bot]' || !/^\s*\*\*Claude (finished|is working|encountered)/.test(text)) return text;
+  const rest = text.replace(/^[\s\S]*?\n---[ \t]*\n/, '');
+  return rest === text ? text : (/^\s*claude:/i.test(rest) ? rest : 'Claude: ' + rest.trimStart());
+}
+
 function roomAuthor(login, body) {
   const name = (login || '').toLowerCase(), text = (body || '').trimStart(), owner = name === 'ocscanner';
   if (owner && text.includes(ROOM_MARKER)) return 'you';
@@ -160,7 +169,8 @@ async function readRoom(token, now = Date.now()) {
         const key = repo + '#' + number;
         const t = threads.get(key) || { key, repo, number, title: '', messages: [] };
         if (title) t.title = title.slice(0, 200);
-        t.messages.push({ id: key + id + x.id, author: roomAuthor(x.user?.login, x.body), text: roomText(x.body), url: x.html_url, at: x.created_at });
+        const body = actionAnswer(x.user?.login, x.body);
+        t.messages.push({ id: key + id + x.id, author: roomAuthor(x.user?.login, body), text: roomText(body), url: x.html_url, at: x.created_at });
         threads.set(key, t);
       };
       const open = await github(`/repos/${repo}/issues?state=open&per_page=100`, token); // Includes pull requests.

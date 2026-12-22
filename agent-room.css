@@ -38,3 +38,7 @@ html[data-theme="light"] .ar-tag{color:#7a5200}
 .ar-person{border:1px solid var(--border);border-radius:8px;background:var(--bg2);padding:10px 12px}
 .ar-person .ar-text{font-size:.98rem;margin-top:4px}
 .ar-person > .ar-meta{display:block;margin-top:4px}
+.ar-handle{font-family:var(--fm);font-size:.85rem;color:var(--accent);background:var(--bg3);border-radius:5px;padding:1px 6px}
+.ar-howto{display:block;margin:6px 0 4px;line-height:1.45}
+.ar-tags{display:flex;gap:8px;flex:1 1 100%}
+.ar-tagbtn{font-family:var(--fm);min-height:36px;padding:4px 12px}
