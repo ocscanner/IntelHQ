@@ -10,7 +10,8 @@ const req=(path,{host=H,signedIn=true,...init}={})=>new Request(host+path,{...in
 const post=(body,headers={Origin:H,'X-HQ-Room':'1'})=>req('/agents/replies',{method:'POST',body:JSON.stringify(body),headers});
 function gh(fail){const calls=[];globalThis.fetch=async(u,init)=>{const url=new URL(u);calls.push([url.pathname,init]);assert.equal(init.headers.Authorization,'Bearer test-token');
  const repo=/repos\/([^/]+\/[^/]+)/.exec(url.pathname)[1],json=(b,s=200)=>new Response(JSON.stringify(b),{status:s});
- if(repo===fail)return json({},404); if(init.method==='POST')return json({html_url:'x'},201);
+ if(repo===fail)return json({},404); if(init.method==='POST')return json({html_url:'x',number:77},201);
+ if(url.searchParams.get('state')==='open')return json(repo==='ocscanner/ocscanner-ops'?[{number:40,title:'Newsroom room',labels:[],html_url:'https://github.com/x/40',updated_at:at(1)},{number:24,title:'Meta setup',labels:[{name:'needs:christian'}],html_url:'https://github.com/x/24',updated_at:at(9)},{number:51,title:'Good to go',labels:[],pull_request:{},draft:false,html_url:'https://github.com/x/51',updated_at:at(4)},{number:52,title:'Not yet',labels:[],pull_request:{},draft:true,html_url:'https://github.com/x/52',updated_at:at(4)}]:[]);
  if(/issues\/\d+$/.test(url.pathname))return json({title:'Older thread'});
  if(repo!=='ocscanner/ocscanner-ops'||url.pathname.endsWith('/pulls/comments'))return json([]);
  const c=(id,n,body,h,login='ocscanner')=>({id,body,html_url:'https://github.com/x/'+id,user:{login},created_at:at(h),issue_url:'https://api.github.com/x/issues/'+n});
@@ -30,6 +31,20 @@ test('conversations read oldest first with the active one on top and the right n
  assert.deepEqual(b.threads[0].messages.map(m=>m.author),['lead','reviewer','you']);
  assert.equal(b.threads[0].messages[1].text,'Reviewer to Writer (T-001): Times are swapped.');assert.equal(b.threads[1].messages[0].text,'Codex: agreed x');
  assert.ok(!JSON.stringify(b).includes('test-token'));
+});
+test('what needs the owner: newsroom asks, labeled tasks and ready pull requests, until answered',async()=>{
+ const calls=gh();const base=globalThis.fetch;const say=(id,body,h,n=40)=>({id,body,html_url:'https://github.com/x/'+id,user:{login:'ocscanner'},created_at:at(h),issue_url:'https://api.github.com/x/issues/'+n});
+ globalThis.fetch=async(u,i)=>{const p=new URL(u);return p.pathname.endsWith('ocscanner-ops/issues/comments')?new Response(JSON.stringify([say(5,'T-001: got it.\n\n<!-- hq-room -->',1),say(4,'Lead to Christian (T-002): Held. Nothing is confirmed.',2),say(3,'Lead to Christian (T-001): Ready.',3),say(2,'Lead to Christian (T-003): Old room.',3,39)])):base(u,i);};
+ const b=await(await worker.fetch(req('/agents/board'),env)).json();
+ assert.deepEqual(b.waiting.map(w=>[w.kind,w.task||w.number]),[['newsroom','T-002'],['merge',51],['task',24]]);
+});
+test('a new message opens a conversation and tags the agent in a comment',async()=>{
+ const ask=(body,headers={Origin:H,'X-HQ-Room':'1'})=>worker.fetch(req('/agents/ask',{method:'POST',body:JSON.stringify(body),headers}),env);
+ let calls=gh();for(const bad of [{to:'muse',body:'x'},{to:'codex',body:' '},{body:'x'}])assert.equal((await ask(bad)).status,400);
+ assert.equal((await ask({to:'codex',body:'x'},{Origin:'https://evil.example','X-HQ-Room':'1'})).status,403);assert.equal(calls.length,0);
+ const r=await ask({to:'codex',body:'Fix the @map\nDetails'});assert.equal(r.status,201);assert.equal((await r.json()).number,77);
+ assert.equal(JSON.parse(calls[0][1].body).title,'For Codex: Fix the map');assert.equal(calls[1][0],'/repos/ocscanner/ocscanner-ops/issues/77/comments');
+ assert.equal(JSON.parse(calls[1][1].body).body,'@codex Fix the @map\nDetails\n\n<!-- hq-room -->');
 });
 test('a reply is marked as the owner and refused from anywhere else',async()=>{
  const calls=gh(),ok={repo:'ocscanner/ocscanner-ops',number:40,body:' stop '};

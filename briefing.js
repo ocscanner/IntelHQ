@@ -65,7 +65,7 @@
     { group: 'news', label: 'News & Weather', icon: 'paper', items: [
       ['news', 'Live News'], ['weather', 'Weather'], ['liveries', 'Special Liveries']] },
     { key: 'income', label: 'Income', icon: 'dollar' },
-    { key: 'agents', label: 'Agent Room', icon: 'doc' },
+    { key: 'agents', label: 'Agent Room', icon: 'doc', badge: 'agents' },
     { key: 'aiops', label: 'AI Ops', icon: 'pulse' },
     { key: 'status', label: 'Status', icon: 'pulse', badge: 'failing' },
   ];
@@ -203,6 +203,7 @@
     set('#sidenav [data-badge="review"], #sidenav [data-badge-for="newsroom:reviews"]', review, 'amber');
     set('#sidenav [data-badge="failing"], #sidenav [data-badge-for="status"]', failing, 'red');
     set('#sidenav [data-badge="nws"]', nws, 'red');
+    set('#sidenav [data-badge="agents"]', window.agentRoomWaiting || 0, 'amber');
     const storm = B.storm ? B.storm.status : null;
     document.querySelectorAll('#sidenav [data-badge-for="storm"]').forEach((b) => {
       b.textContent = storm && storm !== 'ok' ? '●' : '';

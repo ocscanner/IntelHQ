@@ -22,3 +22,13 @@ html[data-theme="light"] .ar-newsroom{color:#7a5200}
 .ar-reply{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ar-input{flex:1 1 100%;background:var(--bg);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:10px;font:inherit;font-size:16px}
 .ar-error{color:var(--danger)}
+.ar-top{border:1px solid var(--accent);border-radius:10px;background:var(--card);padding:14px;margin-bottom:12px}
+.ar-top h3{font-family:var(--fh);font-size:1.15rem;color:var(--text)}
+.ar-wait{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--border);padding:10px 0 0;margin-top:10px}
+.ar-wait-text{flex:1 1 260px;min-width:0;overflow-wrap:anywhere;color:var(--text2);line-height:1.4}
+.ar-wait-text .ar-meta{display:block}
+.ar-tag{display:inline-block;margin-right:8px;color:var(--warn);font-weight:700}
+html[data-theme="light"] .ar-tag{color:#7a5200}
+.ar-wait a.ar-btn{text-decoration:none;display:inline-flex;align-items:center}
+.ar-ask{margin-bottom:14px}
+.ar-ask .ar-meta{margin-left:10px}
