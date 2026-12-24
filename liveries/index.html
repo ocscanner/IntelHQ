@@ -159,7 +159,7 @@ footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padd
 
   <section>
     <h2 id="logTitle">Today's SoCal log <span class="count" id="logCount"></span></h2>
-    <p class="sub">Every special livery seen heading into, sitting at, or leaving a SoCal airport today, checked every 5 minutes.</p>
+    <p class="sub">Every special livery seen heading into, sitting at, or leaving a SoCal airport today, checked about every 10 minutes.</p>
     <div class="logwrap" id="logWrap"></div>
   </section>
 
@@ -190,7 +190,7 @@ footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padd
   </section>
 
   <footer>
-    <span>Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License</a>, checked every 5 minutes. Routes: <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb.com</a>, matched to where each plane is. Arrival times are estimates from distance and speed.</span>
+    <span>Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License</a>, checked about every 10 minutes. Routes: <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb.com</a>, matched to where each plane is. Arrival times are estimates from distance and speed.</span>
     <span id="schedCredit" hidden>Schedules: <a href="https://aerodatabox.com" target="_blank" rel="noopener">AeroDataBox</a> airport boards, checked at 6 AM and 6 PM. Airlines often assign a specific plane a day ahead or less, so planes can still be swapped last minute.</span>
     <span>Photos: <a href="https://www.planespotters.net" target="_blank" rel="noopener">Planespotters.net</a>, credited to each photographer. Roster updated <span id="rosterDate"></span>.</span>
   </footer>
@@ -202,7 +202,7 @@ footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padd
 // After deploying the livery-board Worker, this is its /board address.
 const WORKER = 'https://livery-board.ocscannernews.workers.dev';
 const BOARD_URL = WORKER + '/board';     // schedules (only when an AeroDataBox key is set)
-const LIVE_URL = WORKER + '/live';       // free live positions, every 5 minutes
+const LIVE_URL = WORKER + '/live';       // free live positions, about every 10 minutes
 const TZ = 'America/Los_Angeles';
 const AIRPORTS = [
   { code:'LAX', name:'Los Angeles Intl' }, { code:'SNA', name:'John Wayne' }, { code:'LGB', name:'Long Beach' },
@@ -460,7 +460,7 @@ function render(){
   mount($('liveGrid'), liveShown.map(liveCard).join(''));
   $('liveEmpty').hidden = liveShown.length > 0;
   if (!liveShown.length){
-    if (!LIVE?.updated){ $('liveEmptyTitle').textContent = 'Live positions aren\'t in yet'; $('liveEmptyText').textContent = 'The livery-board Worker checks every 5 minutes. Positions appear after its first check.'; }
+    if (!LIVE?.updated){ $('liveEmptyTitle').textContent = 'Live positions aren\'t in yet'; $('liveEmptyText').textContent = 'The livery-board Worker checks about every 10 minutes. Positions appear after its first check.'; }
     else { $('liveEmptyTitle').textContent = `No special liveries ${filter.apt ? 'near ' + filter.apt : 'in SoCal'} right now`;
       $('liveEmptyText').textContent = `${LIVE.found ?? 0} of the ${LIVE.tracked ?? ROSTER.length} tracked jets are visible right now${liveAll.length && filter.apt ? `, ${liveAll.length} of them at other SoCal airports` : ''}. The roster below shows where the rest are.`; }
   }
@@ -540,7 +540,7 @@ async function init(){
     ROSTER = data.aircraft; $('rosterDate').textContent = data.updated;
   } catch(e){ setFeed('bad', 'Could not load liveries.json. Make sure it sits next to this page.'); return; }
   buildControls(); render(); loadLive(); loadBoard();
-  setInterval(() => { if (!document.hidden) loadLive(); }, 60000);   // the Worker refreshes every 5 minutes
+  setInterval(() => { if (!document.hidden) loadLive(); }, 60000);   // the Worker refreshes about every 10 minutes
   setInterval(loadBoard, 15*60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLive(); });
 }

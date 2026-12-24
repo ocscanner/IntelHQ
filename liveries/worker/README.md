@@ -4,7 +4,7 @@ The service behind **News & Weather → Special Liveries** in IntelHQ. It has tw
 
 ## Live layer (free, always on)
 
-Every 5 minutes (`src/live.js`):
+About every 10 minutes (`src/live.js`):
 
 1. **A SoCal sweep:** one request for everything within 250 nm of SoCal, kept only for roster tails. It goes through the IntelHQ radar Worker (`oc-radar-proxy`, reached by the `RADAR` service binding in `wrangler.toml`), which tries adsb.lol, airplanes.live and adsb.one; if that fails it asks those three directly. This is what the board depends on, and it's the same kind of request the IntelHQ radar makes.
    **Plus a worldwide lookup:** one request for every roster tail's transponder (hex) code (adsb.lol, then adsb.fi, then airplanes.live), so the cards can say where the rest are. From Cloudflare, adsb.lol sometimes refuses this one with "too many requests" and the other two block Cloudflare, so it's a bonus, run at most every 30 minutes and not for an hour after a refusal; in between, the last outside positions are kept (with `asOf`). A run succeeds if either part answers. `/status` and `/live` show the last 36 runs (`lastRun.history`).
@@ -13,7 +13,7 @@ Every 5 minutes (`src/live.js`):
 4. **Logs every SoCal visit by day** (inbound flight, time on the ground, outbound flight), kept 30 days, plus where each tail was last seen. This log is the base for a daily flight queue.
 5. **Fills in missing hex codes** over time: three roster jets still have none, so it tries adsbdb, then adsb.fi by registration when the plane flies.
 
-**What actually starts each check:** Cloudflare runs the Worker's own 5-minute schedule in whichever data center is least busy, and the free sources refuse those. So checks are started by requests to `/live` (which runs one in the background if the last is over 4.5 minutes old): the GitHub Actions workflow `.github/workflows/livery-ping.yml` every 5 minutes, plus anyone with the page open. The schedule stays on as a backup. Each run's data center is in `lastRun.history[].colo`.
+**What actually starts each check:** Cloudflare runs the Worker's own schedule in whichever data center is least busy, and the free sources refuse those. So checks are started by requests to `/live` (which runs one in the background if the last good update is over 9 minutes old): the GitHub Actions workflow `.github/workflows/livery-ping.yml` every 10 minutes, plus anyone with the page open. The Cloudflare schedule no longer runs the live check (set `LIVE_ON_SCHEDULE = "1"` to bring it back); it still drives the optional AeroDataBox layer. Each run's data center is in `lastRun.history[].colo`.
 
 No keys and no cost. adsb.lol's data is under the Open Database License (ODbL): any use, including on a public or commercial page, as long as it's credited, which the page does. The two fallbacks are personal, non-commercial use only. Also check adsbdb's terms before any commercial use.
 

@@ -36,7 +36,9 @@ const DEFAULT_ROSTER = 'https://raw.githubusercontent.com/ocscanner/IntelHQ/main
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(Promise.allSettled([
-      liveRun(env, loadRosterList),
+      // Cloudflare runs schedules in far-away data centers the free sources refuse, so the live check is
+      // started by the GitHub Actions ping to /live instead. Set LIVE_ON_SCHEDULE = "1" to run it here too.
+      env.LIVE_ON_SCHEDULE === '1' ? liveRun(env, loadRosterList) : null,
       env.RAPIDAPI_KEY ? tick(env) : null,          // schedule layer only with an AeroDataBox key
     ]));
   },
@@ -47,14 +49,14 @@ export default {
 
     if (url.pathname === '/live') {
       const view = await liveView(env);
-      // If the last successful update is over 4.5 minutes old, run a check in the background. This is how
+      // If the last successful update is over 9 minutes old, run a check in the background. This is how
       // checks really run: Cloudflare's own schedule runs in far-away data centers the free sources refuse,
       // so a GitHub Actions ping (.github/workflows/livery-ping.yml) and open pages call /live instead.
       // Keyed on the last good update, so refused scheduled runs don't hold it back; at most one start a minute.
       const now = Date.now();
       const good = Date.parse(view.updated || 0) || 0;
       const started = Number(await env.BOARD.get('pagestart')) || 0;
-      if (now - good > 270e3 && now - started > 60e3 && ctx?.waitUntil) {
+      if (now - good > 540e3 && now - started > 60e3 && ctx?.waitUntil) {
         await env.BOARD.put('pagestart', String(now));
         ctx.waitUntil(liveRun(env, loadRosterList, 'page'));
       }

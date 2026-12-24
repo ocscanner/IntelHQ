@@ -203,7 +203,7 @@ test('if every source is down, the last good data stays and the error is noted; 
   let r = await liveTick(env, roster, new Date(t0 + 5 * 60e3));
   assert.equal(r.ok, false);
   assert.equal(kv('live').error, undefined, 'one failure with fresh data: not marked down');
-  r = await liveTick(env, roster, new Date(t0 + 13 * 60e3));
+  r = await liveTick(env, roster, new Date(t0 + 26 * 60e3));
   globalThis.fetch = saved;
   assert.equal(r.ok, false);
   assert.equal(kv('live').aircraft.length, 5);
@@ -225,6 +225,7 @@ test('every run records how it went, even when the roster cannot load', async ()
 
 test('GET /live is public and the scheduled run does the live check with no AeroDataBox key', async () => {
   env.ROSTER_URL = 'https://raw.example/liveries.json';
+  env.LIVE_ON_SCHEDULE = '1';
   let p; await worker.scheduled({}, env, { waitUntil: x => { p = x; } }); await p;
   assert.ok(!calls.some(u => u.includes('aerodatabox')), 'no AeroDataBox calls without a key');
   const r = await worker.fetch(new Request('https://w/live'), env);
@@ -241,7 +242,7 @@ test('plausibility check', () => {
   assert.equal(plausible(r, 47, -122), false);
 });
 
-test('GET /live starts a check when the last one is over 4.5 minutes old, and only then', async () => {
+test('GET /live starts a check when the last good update is over 9 minutes old, and only then', async () => {
   env.ROSTER_URL = 'https://raw.example/liveries.json';
   const waits = [];
   const ctx = { waitUntil: p => waits.push(p) };
@@ -254,4 +255,11 @@ test('GET /live starts a check when the last one is over 4.5 minutes old, and on
   assert.equal(waits.length, 1, 'no extra checks while the last one is fresh');
   const j = await (await worker.fetch(new Request('https://w/live'), env, ctx)).json();
   assert.equal(j.aircraft.length, 5);
+});
+
+test('the Cloudflare schedule does not run the live check unless LIVE_ON_SCHEDULE is set', async () => {
+  env.ROSTER_URL = 'https://raw.example/liveries.json';
+  let p; await worker.scheduled({}, env, { waitUntil: x => { p = x; } }); await p;
+  assert.equal(kv('liverun'), null);
+  assert.ok(!calls.some(u => u.includes('adsb')));
 });

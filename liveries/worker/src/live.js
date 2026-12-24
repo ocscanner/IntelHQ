@@ -1,7 +1,7 @@
 /**
  * Free live layer for the livery-board Worker. No keys, no cost.
  *
- * Every wake-up (5 minutes):
+ * Every check (about every 10 minutes, started by a request to /live):
  *   1. A SoCal sweep (everything within 250 nm, adsb.lol, then airplanes.live, then adsb.one), plus
  *      one worldwide request for every roster hex (adsb.lol, then adsb.fi, then airplanes.live).
  *      Either one answering is enough.
@@ -139,7 +139,7 @@ export async function liveTick(env, roster, now = new Date()) {
     const prev = await readJSON(env, 'live', null) || { updated: null, aircraft: [], tracked: byHex.size, roster: tails.length };
     // One refused run (often a scheduled one from a far-away data center) doesn't mark the board down while
     // its data is still fresh; the failure is in lastRun.history either way.
-    if (!prev.updated || t - Date.parse(prev.updated) > 12 * 60e3) {
+    if (!prev.updated || t - Date.parse(prev.updated) > 25 * 60e3) {
       prev.error = error; prev.errorAt = live.updated;
       await env.BOARD.put('live', JSON.stringify(prev));
     }

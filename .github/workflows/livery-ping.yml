@@ -1,10 +1,10 @@
-# Starts the Special Liveries live check every 5 minutes.
+# Starts the Special Liveries live check every 10 minutes.
 #
 # Why this exists: Cloudflare runs the livery-board Worker's own 5-minute schedule
 # in whichever data center is least busy, and the free flight-data sources refuse
 # requests from those. A check started by a normal web request runs in the data
 # center nearest the caller, where they answer. So this pings /live, and the Worker
-# runs a check in the background if the last one is over 4.5 minutes old.
+# runs a check in the background if the last good update is over 9 minutes old.
 #
 # Free on a public repo. GitHub can start scheduled runs a few minutes late, and
 # pauses schedules in a repo with no commits for 60 days.
@@ -13,7 +13,7 @@ name: Livery board ping
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 permissions: {}
