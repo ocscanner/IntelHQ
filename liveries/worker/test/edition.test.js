@@ -70,6 +70,7 @@ test('slots and due times: 6 AM morning, 3 PM afternoon, once each', () => {
   assert.equal(dueSlot(env, now, {}).slot, 'morning');                                     // 6:05 AM
   assert.equal(dueSlot(env, now, { '2026-12-24': { morning: {} } }), null);                // already made
   assert.equal(dueSlot(env, new Date('2026-12-24T23:10:00Z'), { '2026-12-24': { morning: {} } }).slot, 'afternoon'); // 3:10 PM
+  assert.equal(dueSlot(env, new Date('2026-12-25T07:00:00Z'), {}), null);                  // 11 PM: too late for the 3 PM one
   assert.deepEqual(nextEdition(env, new Date('2026-12-25T02:00:00Z')), { date: '2026-12-25', slot: 'morning', hour: 6 }); // 6 PM → tomorrow
 });
 

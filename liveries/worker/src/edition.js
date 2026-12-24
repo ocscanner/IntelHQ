@@ -16,6 +16,7 @@
 const TZ = 'America/Los_Angeles';
 const PARKED_MAX_H = 18;
 const KEEP_DAYS = 14;
+const LATE_H = 6;           // an edition can still be made up to 6 hours after its time (checks were down)
 
 const pacificDate = d => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const pacificHour = d => Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }).format(d));
@@ -34,6 +35,8 @@ export function dueSlot(env, now, made) {
   const past = slots(env).filter(s => h >= s.hour);
   const s = past[past.length - 1];
   if (!s || (made[today] && made[today][s.slot])) return null;
+  if (h >= s.hour + LATE_H) return null;          // too late for this one: wait for the next
+
   return s;
 }
 
