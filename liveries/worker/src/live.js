@@ -2,8 +2,9 @@
  * Free live layer for the livery-board Worker. No keys, no cost.
  *
  * Every wake-up (5 minutes):
- *   1. One request for every roster tail with a transponder (hex) code, anywhere in the world:
- *      adsb.lol (open data, ODbL), falling back to adsb.fi and airplanes.live.
+ *   1. A SoCal sweep (everything within 250 nm, adsb.lol, then airplanes.live, then adsb.one), plus
+ *      one worldwide request for every roster hex (adsb.lol, then adsb.fi, then airplanes.live).
+ *      Either one answering is enough.
  *   2. For each airborne tail, its route from adsbdb.com by callsign (cached 12 hours per callsign).
  *   3. Works out which tails are heading to, on the ground at, or just left a SoCal airport,
  *      with an arrival estimate, and saves that as `live`.
@@ -32,6 +33,13 @@ const SOURCES = [
   { name: 'adsb.lol', url: hexes => `https://api.adsb.lol/v2/hex/${hexes}` },
   { name: 'adsb.fi', url: hexes => `${ADSBFI}/icao/${hexes}` },
   { name: 'airplanes.live', url: hexes => `https://api.airplanes.live/v2/hex/${hexes}` },
+];
+// SoCal sweep: one circle covering all seven airports with room for arrivals (~35 minutes out).
+export const SWEEP = { lat: 33.55, lon: -117.6, nm: 250 };
+const SWEEP_SOURCES = [
+  { name: 'adsb.lol', url: (lat, lon, d) => `https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/${d}` },
+  { name: 'airplanes.live', url: (lat, lon, d) => `https://api.airplanes.live/v2/point/${lat}/${lon}/${d}` },
+  { name: 'adsb.one', url: (lat, lon, d) => `https://api.adsb.one/v2/point/${lat}/${lon}/${d}` },
 ];
 const ADSBDB = 'https://api.adsbdb.com/v0';
 const ROUTE_TTL = 12 * 3600e3;
@@ -72,18 +80,39 @@ export async function liveTick(env, roster, now = new Date()) {
   const byHex = new Map(tails.filter(a => a.hex).map(a => [a.hex, a]));
   const live = { updated: now.toISOString(), source: null, aircraft: [], tracked: byHex.size, roster: tails.length };
 
-  // 1. Every roster hex in one request, from the first source that answers
-  let ac = null;
+  // 1a. SoCal sweep: everything within 250 nm of SoCal, from the first source that answers, kept only
+  //     for roster tails. This is what the board depends on, and it is the same kind of request the
+  //     IntelHQ radar makes, which the free sources answer from Cloudflare.
+  // 1b. Worldwide: every roster hex in one request (shows where the rest are). adsb.lol rate-limits this
+  //     one from Cloudflare at times, so it is a bonus: the run succeeds if either part answers.
   const tried = [];
-  const hexList = [...byHex.keys()].join(',');
-  for (const s of (env.LIVE_SOURCES ? SOURCES.filter(x => env.LIVE_SOURCES.split(',').includes(x.name)) : SOURCES)) {
-    try {
-      const r = await fetch(s.url(hexList), { headers: UA });
-      if (!r.ok) { tried.push(`${s.name} HTTP ${r.status}`); continue; }
-      const j = await r.json();
-      if (!Array.isArray(j.ac)) { tried.push(`${s.name} unexpected answer`); continue; }
-      ac = j.ac; live.source = s.name; break;
-    } catch (e) { tried.push(`${s.name} ${e.message}`); }
+  const pick = list => env.LIVE_SOURCES ? list.filter(x => env.LIVE_SOURCES.split(',').includes(x.name)) : list;
+  async function first(list, label, urlFor) {
+    for (const s of pick(list)) {
+      try {
+        const r = await fetch(urlFor(s), { headers: UA });
+        if (!r.ok) { tried.push(`${label} ${s.name} HTTP ${r.status}`); continue; }
+        const j = await r.json();
+        if (!Array.isArray(j.ac)) { tried.push(`${label} ${s.name} unexpected answer`); continue; }
+        return { ac: j.ac, name: s.name };
+      } catch (e) { tried.push(`${label} ${s.name} ${e.message}`); }
+    }
+    return null;
+  }
+  const sweep = await first(SWEEP_SOURCES, 'SoCal', s => s.url(SWEEP.lat, SWEEP.lon, SWEEP.nm));
+  const world = byHex.size ? await first(SOURCES, 'worldwide', s => s.url([...byHex.keys()].join(','))) : null;
+  live.sweep = sweep ? sweep.name : null;
+  live.worldwide = world ? world.name : null;
+  live.source = [sweep && sweep.name, world && world.name].filter(Boolean).filter((v, i, x) => x.indexOf(v) === i).join(' + ') || null;
+  let ac = null;
+  if (sweep || world) {
+    // Merge by hex; where both saw a plane, keep the fresher position.
+    const m = new Map();
+    for (const a of [...(world ? world.ac : []), ...(sweep ? sweep.ac.filter(a => byHex.has(String(a.hex || '').toLowerCase())) : [])]) {
+      const h = String(a.hex || '').toLowerCase(), o = m.get(h);
+      if (!o || (a.seen_pos ?? a.seen ?? 99) < (o.seen_pos ?? o.seen ?? 99)) m.set(h, a);
+    }
+    ac = [...m.values()];
   }
   if (!ac) {
     const error = `Live positions unavailable (${tried.join('; ')})`;
@@ -183,7 +212,7 @@ export async function liveTick(env, roster, now = new Date()) {
   await env.BOARD.put('routes', JSON.stringify(routes));
   await env.BOARD.put('visits', JSON.stringify(visits));
   await env.BOARD.put('lastseen', JSON.stringify(lastSeen));
-  return { ok: true, source: live.source, found: live.found, tracked: live.tracked, routeLookups: lookups, routeFails };
+  return { ok: true, source: live.source, sweep: live.sweep, worldwide: live.worldwide, found: live.found, tracked: live.tracked, routeLookups: lookups, routeFails, ...(tried.length ? { partial: tried } : {}) };
 }
 
 async function lookupRoute(callsign, t) {

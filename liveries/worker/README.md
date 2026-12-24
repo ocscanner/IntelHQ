@@ -6,7 +6,8 @@ The service behind **News & Weather → Special Liveries** in IntelHQ. It has tw
 
 Every 5 minutes (`src/live.js`):
 
-1. **One request to adsb.lol** for every roster tail with a transponder (hex) code, anywhere in the world. If adsb.lol is down it tries adsb.fi, then airplanes.live; both refused Cloudflare's servers when this was set up (Dec 2026).
+1. **A SoCal sweep:** one request for everything within 250 nm of SoCal (adsb.lol, then airplanes.live, then adsb.one), kept only for roster tails. This is what the board depends on, and it's the same kind of request the IntelHQ radar makes.
+   **Plus a worldwide lookup:** one request for every roster tail's transponder (hex) code (adsb.lol, then adsb.fi, then airplanes.live), so the cards can say where the rest are. From Cloudflare, adsb.lol sometimes refuses this one with "too many requests" and the other two block Cloudflare, so it's a bonus: a run succeeds if either part answers. `/status` and `/live` show the last 36 runs (`lastRun.history`).
 2. **Each airborne tail's route from adsbdb.com, by callsign.** Cached 12 hours per callsign, and dropped if it doesn't fit where the plane actually is.
 3. **Sorts the tails** into heading to a SoCal airport (with an arrival estimate from distance and speed), on the ground at one, just left one, or in the area. It saves that as `GET /live`.
 4. **Logs every SoCal visit by day** (inbound flight, time on the ground, outbound flight), kept 30 days, plus where each tail was last seen. This log is the base for a daily flight queue.
