@@ -47,13 +47,15 @@ export default {
 
     if (url.pathname === '/live') {
       const view = await liveView(env);
-      // If the last check is over 4.5 minutes old, run one in the background. This is how checks really
-      // run: Cloudflare's own schedule runs in far-away data centers the free sources refuse, so a GitHub
-      // Actions ping (.github/workflows/livery-ping.yml) and open pages call /live instead.
-      // At most one check per 4.5 minutes however often it's called.
-      const last = Date.parse(view.lastRun?.at || 0);
-      if (Date.now() - last > 270e3 && ctx?.waitUntil) {
-        await env.BOARD.put('liverun', JSON.stringify({ ...(view.lastRun || {}), at: new Date().toISOString(), pending: true }));
+      // If the last successful update is over 4.5 minutes old, run a check in the background. This is how
+      // checks really run: Cloudflare's own schedule runs in far-away data centers the free sources refuse,
+      // so a GitHub Actions ping (.github/workflows/livery-ping.yml) and open pages call /live instead.
+      // Keyed on the last good update, so refused scheduled runs don't hold it back; at most one start a minute.
+      const now = Date.now();
+      const good = Date.parse(view.updated || 0) || 0;
+      const started = Number(await env.BOARD.get('pagestart')) || 0;
+      if (now - good > 270e3 && now - started > 60e3 && ctx?.waitUntil) {
+        await env.BOARD.put('pagestart', String(now));
         ctx.waitUntil(liveRun(env, loadRosterList, 'page'));
       }
       return json(view, 200, { 'Cache-Control': 'public, max-age=60' });
