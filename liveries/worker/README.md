@@ -92,3 +92,12 @@ cd liveries/worker && npm install && npm test
 ```
 
 They run the Worker against a fake AeroDataBox airport board and fake storage: matching by tail number and transponder code, SoCal-to-SoCal flights saved once, day replacement, batching, test runs, rate limits, a bad key, and the routes.
+
+## Editions for the public page
+
+`GET /edition` serves the latest twice-daily snapshot for the ocscanner.media Special Liveries page (`/edition?list=1` lists the last 14 days, `/edition?date=YYYY-MM-DD&slot=morning` gets one). The first successful live check after each hour in `EDITION_HOURS` (Pacific, default `6,15`) makes it (`src/edition.js`):
+
+- **Parked**: planes on the ground at a SoCal airport, from the visit log. Parked planes often switch their transponders off, so a plane last seen on the ground (and not seen leaving or flying since) counts for up to 18 hours; `overnight` marks one parked before midnight.
+- **Heading in**: inbound right now, with an arrival estimate.
+- **Seen today**: every SoCal stop logged so far today.
+

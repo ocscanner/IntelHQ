@@ -13,6 +13,8 @@
  *   5. Fills in missing hex codes for roster tails over time (adsbdb, then adsb.fi by registration).
  */
 
+import { maybeEdition } from './edition.js';
+
 export const AIRPORTS = {
   LAX: { lat: 33.9425, lon: -118.4081, name: 'Los Angeles' },
   SNA: { lat: 33.6757, lon: -117.8682, name: 'Santa Ana' },
@@ -246,7 +248,12 @@ export async function liveTick(env, roster, now = new Date()) {
   await env.BOARD.put('routes', JSON.stringify(routes));
   await env.BOARD.put('visits', JSON.stringify(visits));
   await env.BOARD.put('lastseen', JSON.stringify(lastSeen));
-  return { ok: true, source: live.source, sweep: live.sweep, sweepTotal: live.sweepTotal, worldwide: live.worldwide, found: live.found, tracked: live.tracked, routeLookups: lookups, routeFails, ...(tried.length ? { partial: tried } : {}) };
+
+  // 6. Twice-daily edition for the public page, when one is due
+  let edition = null;
+  try { const ed = await maybeEdition(env, { now, live, visits, tails }); if (ed) edition = `${ed.date} ${ed.slot}`; }
+  catch (e) { edition = `failed: ${e.message}`; }
+  return { ok: true, ...(edition ? { edition } : {}), source: live.source, sweep: live.sweep, sweepTotal: live.sweepTotal, worldwide: live.worldwide, found: live.found, tracked: live.tracked, routeLookups: lookups, routeFails, ...(tried.length ? { partial: tried } : {}) };
 }
 
 async function lookupRoute(callsign, t) {

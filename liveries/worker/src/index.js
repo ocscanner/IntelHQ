@@ -26,6 +26,7 @@
  */
 
 import { liveRun, liveView } from './live.js';
+import { editionView } from './edition.js';
 
 const API_HOST = 'aerodatabox.p.rapidapi.com';
 const TZ = 'America/Los_Angeles';
@@ -61,6 +62,9 @@ export default {
         ctx.waitUntil(liveRun(env, loadRosterList, 'page'));
       }
       return json(view, 200, { 'Cache-Control': 'public, max-age=60' });
+    }
+    if (url.pathname === '/edition') {
+      return json(await editionView(env, url), 200, { 'Cache-Control': 'public, max-age=300' });
     }
     if (url.pathname === '/board') {
       const board = await env.BOARD.get('board');

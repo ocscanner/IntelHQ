@@ -15,6 +15,8 @@ enabled = true
 crons = ["*/5 * * * *"]
 
 [vars]
+# Public page editions (ocscanner.media/liveries): Pacific hours, first = morning, next = afternoon.
+EDITION_HOURS = "6,15"
 # The tail list. Raw GitHub so it works wherever IntelHQ is hosted.
 ROSTER_URL = "https://raw.githubusercontent.com/ocscanner/IntelHQ/main/liveries/liveries.json"
 # When to check, in Pacific hours. 6 AM refreshes today (14 calls); 6 PM refreshes today and
