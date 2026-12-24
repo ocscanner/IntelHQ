@@ -217,11 +217,16 @@ export async function liveView(env) {
 }
 
 // Run one live check and record how it went (visible on GET /live as lastRun), whatever happens.
-export async function liveRun(env, loadRoster) {
+export async function liveRun(env, loadRoster, trigger = 'schedule') {
   let res;
   try { res = await liveTick(env, await loadRoster(env)); }
   catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
-  await env.BOARD.put('liverun', JSON.stringify({ at: new Date().toISOString(), ...res }));
+  const at = new Date().toISOString();
+  // Keep the last 36 runs (about 3 hours at 5 minutes) so a gap or a run of refusals shows up in /status.
+  const prev = await readJSON(env, 'liverun', null);
+  const history = [{ at, trigger, ok: res.ok, source: res.source || null, error: res.ok ? undefined : (res.error || '').slice(0, 160) },
+    ...((prev && prev.history) || [])].slice(0, 36);
+  await env.BOARD.put('liverun', JSON.stringify({ at, trigger, ...res, history }));
   return res;
 }
 

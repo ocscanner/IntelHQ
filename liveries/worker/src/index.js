@@ -52,7 +52,7 @@ export default {
       const last = Date.parse(view.lastRun?.at || 0);
       if (Date.now() - last > 330e3 && ctx?.waitUntil) {
         await env.BOARD.put('liverun', JSON.stringify({ ...(view.lastRun || {}), at: new Date().toISOString(), pending: true }));
-        ctx.waitUntil(liveRun(env, loadRosterList));
+        ctx.waitUntil(liveRun(env, loadRosterList, 'page'));
       }
       return json(view, 200, { 'Cache-Control': 'public, max-age=60' });
     }
