@@ -2,8 +2,8 @@
  * Free live layer for the livery-board Worker. No keys, no cost.
  *
  * Every wake-up (5 minutes):
- *   1. One request to adsb.fi's open data API for every roster tail with a transponder (hex) code,
- *      anywhere in the world (personal, non-commercial use).
+ *   1. One request for every roster tail with a transponder (hex) code, anywhere in the world:
+ *      adsb.lol (open data, ODbL), falling back to adsb.fi and airplanes.live.
  *   2. For each airborne tail, its route from adsbdb.com by callsign (cached 12 hours per callsign).
  *   3. Works out which tails are heading to, on the ground at, or just left a SoCal airport,
  *      with an arrival estimate, and saves that as `live`.
@@ -25,11 +25,13 @@ const TZ = 'America/Los_Angeles';
 const UA = { 'User-Agent': 'OC-Scanner-IntelHQ-livery-board/1.0 (personal, non-commercial)' };
 const ADSBFI = 'https://opendata.adsb.fi/api/v2';
 // Live sources, tried in order. All take a comma-separated hex list and answer in the ADS-B Exchange v2 format.
-// Some free sources refuse Cloudflare's shared addresses; the IntelHQ radar already gets data from the last two.
+// adsb.lol first: it answers Cloudflare Workers, and its data is open (ODbL: any use, with credit).
+// adsb.fi and airplanes.live (personal, non-commercial use) refused Cloudflare's addresses in Dec 2026;
+// they stay as fallbacks in case that changes.
 const SOURCES = [
+  { name: 'adsb.lol', url: hexes => `https://api.adsb.lol/v2/hex/${hexes}` },
   { name: 'adsb.fi', url: hexes => `${ADSBFI}/icao/${hexes}` },
   { name: 'airplanes.live', url: hexes => `https://api.airplanes.live/v2/hex/${hexes}` },
-  { name: 'adsb.lol', url: hexes => `https://api.adsb.lol/v2/hex/${hexes}` },
 ];
 const ADSBDB = 'https://api.adsbdb.com/v0';
 const ROUTE_TTL = 12 * 3600e3;

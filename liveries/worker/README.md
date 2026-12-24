@@ -6,13 +6,13 @@ The service behind **News & Weather → Special Liveries** in IntelHQ. It has tw
 
 Every 5 minutes (`src/live.js`):
 
-1. **One request to adsb.fi's open data API** for every roster tail with a transponder (hex) code, anywhere in the world.
+1. **One request to adsb.lol** for every roster tail with a transponder (hex) code, anywhere in the world. If adsb.lol is down it tries adsb.fi, then airplanes.live; both refused Cloudflare's servers when this was set up (Dec 2026).
 2. **Each airborne tail's route from adsbdb.com, by callsign.** Cached 12 hours per callsign, and dropped if it doesn't fit where the plane actually is.
 3. **Sorts the tails** into heading to a SoCal airport (with an arrival estimate from distance and speed), on the ground at one, just left one, or in the area. It saves that as `GET /live`.
 4. **Logs every SoCal visit by day** (inbound flight, time on the ground, outbound flight), kept 30 days, plus where each tail was last seen. This log is the base for a daily flight queue.
 5. **Fills in missing hex codes** over time: three roster jets still have none, so it tries adsbdb, then adsb.fi by registration when the plane flies.
 
-No keys and no cost. adsb.fi's open data is for personal, non-commercial use, which fits a private dashboard. If the tracker is ever shown on a commercial OC Scanner page, check adsb.fi's terms first or switch sources. The page credits adsb.fi and adsbdb.
+No keys and no cost. adsb.lol's data is under the Open Database License (ODbL): any use, including on a public or commercial page, as long as it's credited, which the page does. The two fallbacks are personal, non-commercial use only. Also check adsbdb's terms before any commercial use.
 
 Routes:
 

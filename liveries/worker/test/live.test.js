@@ -31,8 +31,8 @@ let calls;
 globalThis.fetch = async (url) => {
   url = String(url); calls.push(url);
   if (url.includes('liveries.json')) return new Response(JSON.stringify({ aircraft: roster }));
-  if (url.includes('opendata.adsb.fi/api/v2/icao/')) {
-    const want = url.split('/icao/')[1].split(',');
+  if (url.includes('api.adsb.lol/v2/hex/') || url.includes('opendata.adsb.fi/api/v2/icao/')) {
+    const want = url.split(/\/icao\/|\/hex\//)[1].split(',');
     return new Response(JSON.stringify({ ac: feed.filter(a => want.includes(a.hex)) }));
   }
   if (url.includes('opendata.adsb.fi/api/v2/registration/D-ABPU')) return new Response(JSON.stringify({ ac: [{ hex: '3c4b40' }] }));
@@ -48,11 +48,11 @@ let env;
 const kv = k => JSON.parse(env.BOARD.m.get(k) || 'null');
 beforeEach(() => { calls = []; feed = baseFeed(); env = { BOARD: memoryKV() }; });
 
-test('one adsb.fi request covers every roster tail that has a hex code', async () => {
+test('one adsb.lol request covers every roster tail that has a hex code', async () => {
   await liveTick(env, roster);
-  const adsb = calls.filter(u => u.includes('/icao/'));
+  const adsb = calls.filter(u => u.includes('api.adsb.lol/v2/hex/'));
   assert.equal(adsb.length, 1);
-  assert.equal(adsb[0].split('/icao/')[1].split(',').length, 5);
+  assert.equal(adsb[0].split('/hex/')[1].split(',').length, 5);
 });
 
 test('works out inbound with an ETA, on the ground, just left, and elsewhere', async () => {
@@ -108,14 +108,14 @@ test('fills in a missing hex code and tracks that tail from then on', async () =
   assert.equal(kv('hexes')['D-ABPU'], '3c4b40');
   calls = [];
   await liveTick(env, roster);
-  assert.ok(calls.find(u => u.includes('/icao/')).includes('3c4b40'));
+  assert.ok(calls.find(u => u.includes('api.adsb.lol/v2/hex/')).includes('3c4b40'));
 });
 
-test('if adsb.fi refuses, it falls back to airplanes.live', async () => {
+test('if adsb.lol and adsb.fi refuse, it falls back to airplanes.live', async () => {
   const saved = globalThis.fetch;
   globalThis.fetch = async (u) => {
     u = String(u);
-    if (u.includes('adsb.fi/api/v2/icao')) return new Response('', { status: 403 });
+    if (u.includes('adsb.fi/api/v2/icao') || u.includes('api.adsb.lol/v2/hex')) return new Response('', { status: 403 });
     if (u.includes('api.airplanes.live/v2/hex/')) { const want = u.split('/hex/')[1].split(','); calls.push(u); return new Response(JSON.stringify({ ac: feed.filter(a => want.includes(a.hex)) })); }
     return saved(u);
   };
@@ -124,7 +124,7 @@ test('if adsb.fi refuses, it falls back to airplanes.live', async () => {
   assert.equal(r.ok, true);
   assert.equal(r.source, 'airplanes.live');
   assert.equal(kv('live').aircraft.length, 5);
-  assert.deepEqual(kv('live').fallbackFrom, ['adsb.fi HTTP 403']);
+  assert.deepEqual(kv('live').fallbackFrom, ['adsb.lol HTTP 403', 'adsb.fi HTTP 403']);
 });
 
 test('if every source is down, the last good data stays and the error is noted; a first failed run is still visible', async () => {
@@ -133,7 +133,7 @@ test('if every source is down, the last good data stays and the error is noted; 
   globalThis.fetch = down;
   await liveTick(env, roster);
   assert.equal(kv('live').updated, null);
-  assert.match(kv('live').error, /adsb\.fi HTTP 503; airplanes\.live HTTP 503; adsb\.lol HTTP 503/);
+  assert.match(kv('live').error, /adsb\.lol HTTP 503; adsb\.fi HTTP 503; airplanes\.live HTTP 503/);
   globalThis.fetch = saved;
   await liveTick(env, roster);
   globalThis.fetch = down;
@@ -151,7 +151,7 @@ test('every run records how it went, even when the roster cannot load', async ()
   assert.match(kv('liverun').error, /404/);
   await liveRun(env, async () => roster);
   assert.equal(kv('liverun').ok, true);
-  assert.equal(kv('liverun').source, 'adsb.fi');
+  assert.equal(kv('liverun').source, 'adsb.lol');
   assert.ok((await liveView(env)).lastRun.at);
 });
 
