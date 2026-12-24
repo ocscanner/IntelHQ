@@ -365,7 +365,7 @@ function logHTML(rows){
     <td class="t">${tm(v.groundFrom || v.eta || v.firstAt)}</td><td class="lapt">${esc(v.apt)}</td>
     <td>${esc(l.livery)}<br><span class="reg">${esc(l.reg)} · ${esc(l.airline)}</span></td>
     <td>${v.from ? `${esc(v.inFlight || '')} from ${esc(v.from)}${v.eta && !v.groundFrom ? `<br><span class="reg">est. ${tm(v.eta)}</span>` : ''}` : '—'}</td>
-    <td class="t">${v.groundFrom ? `${tm(v.groundFrom)}–${tm(v.groundTo)}` : '—'}</td>
+    <td class="t">${v.groundFrom ? (tm(v.groundFrom) === tm(v.groundTo) ? `from ${tm(v.groundFrom)}` : `${tm(v.groundFrom)}–${tm(v.groundTo)}`) : '—'}</td>
     <td>${v.outFlight ? `${esc(v.outFlight)} to ${esc(v.to)}` : '—'}</td></tr>`).join('')}</tbody></table>`;
 }
 
