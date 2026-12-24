@@ -92,7 +92,7 @@ export async function liveTick(env, roster, now = new Date()) {
   //     one from Cloudflare at times, so it is a bonus: the run succeeds if either part answers.
   const tried = [];
   const pick = list => env.LIVE_SOURCES ? list.filter(x => env.LIVE_SOURCES.split(',').includes(x.name)) : list;
-  async function first(list, label, urlFor) {
+  async function first(list, label, urlFor, needPlanes = false) {
     for (const s of pick(list)) {
       if (s.binding && !env[s.binding]) continue;
       try {
@@ -100,12 +100,15 @@ export async function liveTick(env, roster, now = new Date()) {
         if (!r.ok) { tried.push(`${label} ${s.name} HTTP ${r.status}`); continue; }
         const j = await r.json();
         if (!Array.isArray(j.ac)) { tried.push(`${label} ${s.name} unexpected answer`); continue; }
+        // 250 nm around SoCal is never empty: an empty sweep means the source failed (the radar Worker
+        // answers {ac: [], msg: 'All APIs unavailable'} when its own sources refuse it).
+        if (needPlanes && !j.ac.length) { tried.push(`${label} ${s.name} empty${j.msg ? ` (${j.msg})` : ''}`); continue; }
         return { ac: j.ac, name: s.name };
       } catch (e) { tried.push(`${label} ${s.name} ${e.message}`); }
     }
     return null;
   }
-  const sweep = await first(SWEEP_SOURCES, 'SoCal', s => s.url(SWEEP.lat, SWEEP.lon, SWEEP.nm));
+  const sweep = await first(SWEEP_SOURCES, 'SoCal', s => s.url(SWEEP.lat, SWEEP.lon, SWEEP.nm), true);
   // Worldwide lookup at most every 30 minutes, and not for an hour after it was refused, so this
   // Worker isn't rate-limited out of the free sources.
   const wstate = await readJSON(env, 'worldwide', { at: 0, refusedAt: 0 });
@@ -118,6 +121,7 @@ export async function liveTick(env, roster, now = new Date()) {
     await env.BOARD.put('worldwide', JSON.stringify({ at: t, refusedAt: refused ? t : 0, ok: !!world }));
   }
   live.sweep = sweep ? sweep.name : null;
+  live.sweepTotal = sweep ? sweep.ac.length : 0;   // all aircraft in the sweep, roster or not
   live.worldwide = world ? world.name : null;
   live.source = [sweep && sweep.name, world && world.name].filter(Boolean).filter((v, i, x) => x.indexOf(v) === i).join(' + ') || null;
   let ac = null;
@@ -238,7 +242,7 @@ export async function liveTick(env, roster, now = new Date()) {
   await env.BOARD.put('routes', JSON.stringify(routes));
   await env.BOARD.put('visits', JSON.stringify(visits));
   await env.BOARD.put('lastseen', JSON.stringify(lastSeen));
-  return { ok: true, source: live.source, sweep: live.sweep, worldwide: live.worldwide, found: live.found, tracked: live.tracked, routeLookups: lookups, routeFails, ...(tried.length ? { partial: tried } : {}) };
+  return { ok: true, source: live.source, sweep: live.sweep, sweepTotal: live.sweepTotal, worldwide: live.worldwide, found: live.found, tracked: live.tracked, routeLookups: lookups, routeFails, ...(tried.length ? { partial: tried } : {}) };
 }
 
 async function lookupRoute(callsign, t) {

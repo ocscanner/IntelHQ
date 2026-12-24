@@ -133,6 +133,14 @@ test('worldwide lookup runs at most every 30 minutes and backs off an hour after
   assert.equal(world(), after429 + 1, 'tries again after the hour');
 });
 
+test('an empty sweep from the radar Worker counts as a failure and the next source is tried', async () => {
+  env.RADAR = { fetch: async () => new Response(JSON.stringify({ ac: [], msg: 'All APIs unavailable' })) };
+  const r = await liveTick(env, roster);
+  assert.equal(r.sweep, 'adsb.lol');
+  assert.ok(r.partial.some(x => /SoCal radar empty \(All APIs unavailable\)/.test(x)));
+  assert.ok(r.sweepTotal > 0);
+});
+
 test('uses the radar Worker for the sweep when the RADAR binding is there', async () => {
   const seen = [];
   env.RADAR = { fetch: async req => { seen.push(req.url); return new Response(JSON.stringify({ ac: feed })); } };
