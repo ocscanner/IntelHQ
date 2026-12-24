@@ -111,15 +111,48 @@ test('fills in a missing hex code and tracks that tail from then on', async () =
   assert.ok(calls.find(u => u.includes('/icao/')).includes('3c4b40'));
 });
 
-test('if adsb.fi is down, the last good live data stays and the error is noted', async () => {
-  await liveTick(env, roster);
+test('if adsb.fi refuses, it falls back to airplanes.live', async () => {
   const saved = globalThis.fetch;
-  globalThis.fetch = async (u) => String(u).includes('adsb.fi') ? new Response('', { status: 503 }) : saved(u);
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u.includes('adsb.fi/api/v2/icao')) return new Response('', { status: 403 });
+    if (u.includes('api.airplanes.live/v2/hex/')) { const want = u.split('/hex/')[1].split(','); calls.push(u); return new Response(JSON.stringify({ ac: feed.filter(a => want.includes(a.hex)) })); }
+    return saved(u);
+  };
+  const r = await liveTick(env, roster);
+  globalThis.fetch = saved;
+  assert.equal(r.ok, true);
+  assert.equal(r.source, 'airplanes.live');
+  assert.equal(kv('live').aircraft.length, 5);
+  assert.deepEqual(kv('live').fallbackFrom, ['adsb.fi HTTP 403']);
+});
+
+test('if every source is down, the last good data stays and the error is noted; a first failed run is still visible', async () => {
+  const saved = globalThis.fetch;
+  const down = async (u) => /adsb\.fi\/api\/v2\/icao|airplanes\.live|api\.adsb\.lol/.test(String(u)) ? new Response('', { status: 503 }) : saved(u);
+  globalThis.fetch = down;
+  await liveTick(env, roster);
+  assert.equal(kv('live').updated, null);
+  assert.match(kv('live').error, /adsb\.fi HTTP 503; airplanes\.live HTTP 503; adsb\.lol HTTP 503/);
+  globalThis.fetch = saved;
+  await liveTick(env, roster);
+  globalThis.fetch = down;
   const r = await liveTick(env, roster);
   globalThis.fetch = saved;
   assert.equal(r.ok, false);
   assert.equal(kv('live').aircraft.length, 5);
   assert.match(kv('live').error, /503/);
+});
+
+test('every run records how it went, even when the roster cannot load', async () => {
+  const { liveRun } = await import('../src/live.js');
+  await liveRun(env, async () => { throw new Error('Couldn\'t load the tail list (HTTP 404)'); });
+  assert.equal(kv('liverun').ok, false);
+  assert.match(kv('liverun').error, /404/);
+  await liveRun(env, async () => roster);
+  assert.equal(kv('liverun').ok, true);
+  assert.equal(kv('liverun').source, 'adsb.fi');
+  assert.ok((await liveView(env)).lastRun.at);
 });
 
 test('GET /live is public and the scheduled run does the live check with no AeroDataBox key', async () => {

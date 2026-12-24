@@ -25,7 +25,7 @@
  * Settings: see wrangler.toml. Secrets: RAPIDAPI_KEY, ADMIN_KEY.
  */
 
-import { liveTick, liveView } from './live.js';
+import { liveRun, liveView } from './live.js';
 
 const API_HOST = 'aerodatabox.p.rapidapi.com';
 const TZ = 'America/Los_Angeles';
@@ -36,7 +36,7 @@ const DEFAULT_ROSTER = 'https://raw.githubusercontent.com/ocscanner/IntelHQ/main
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(Promise.allSettled([
-      loadRosterList(env).then(r => liveTick(env, r)),
+      liveRun(env, loadRosterList),
       env.RAPIDAPI_KEY ? tick(env) : null,          // schedule layer only with an AeroDataBox key
     ]));
   },
@@ -73,7 +73,7 @@ export default {
       });
     }
     if (url.pathname === '/run-live') {
-      return json(await liveTick(env, await loadRosterList(env)));
+      return json(await liveRun(env, loadRosterList));
     }
     if (url.pathname === '/run') {
       const day = ['today', 'tomorrow', 'both'].includes(url.searchParams.get('day')) ? url.searchParams.get('day') : 'today';

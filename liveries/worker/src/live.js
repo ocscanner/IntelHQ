@@ -24,6 +24,13 @@ export const AIRPORTS = {
 const TZ = 'America/Los_Angeles';
 const UA = { 'User-Agent': 'OC-Scanner-IntelHQ-livery-board/1.0 (personal, non-commercial)' };
 const ADSBFI = 'https://opendata.adsb.fi/api/v2';
+// Live sources, tried in order. All take a comma-separated hex list and answer in the ADS-B Exchange v2 format.
+// Some free sources refuse Cloudflare's shared addresses; the IntelHQ radar already gets data from the last two.
+const SOURCES = [
+  { name: 'adsb.fi', url: hexes => `${ADSBFI}/icao/${hexes}` },
+  { name: 'airplanes.live', url: hexes => `https://api.airplanes.live/v2/hex/${hexes}` },
+  { name: 'adsb.lol', url: hexes => `https://api.adsb.lol/v2/hex/${hexes}` },
+];
 const ADSBDB = 'https://api.adsbdb.com/v0';
 const ROUTE_TTL = 12 * 3600e3;
 const ROUTE_LOOKUPS_PER_RUN = 15;
@@ -61,25 +68,34 @@ export async function liveTick(env, roster, now = new Date()) {
   const learned = await readJSON(env, 'hexes', {});            // reg -> hex learned at runtime
   const tails = roster.map(a => ({ ...a, hex: (a.hex || learned[a.reg] || '').toLowerCase() || null }));
   const byHex = new Map(tails.filter(a => a.hex).map(a => [a.hex, a]));
-  const live = { updated: now.toISOString(), source: 'adsb.fi', aircraft: [], tracked: byHex.size, roster: tails.length };
+  const live = { updated: now.toISOString(), source: null, aircraft: [], tracked: byHex.size, roster: tails.length };
 
-  // 1. Every roster hex in one request
-  let ac = [];
-  try {
-    const r = await fetch(`${ADSBFI}/icao/${[...byHex.keys()].join(',')}`, { headers: UA });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    ac = (await r.json()).ac || [];
-  } catch (e) {
-    live.error = `Live positions unavailable (${e.message})`;
-    const prev = await readJSON(env, 'live', null);
-    if (prev) { prev.error = live.error; prev.errorAt = live.updated; await env.BOARD.put('live', JSON.stringify(prev)); }
-    return { ok: false, error: live.error };
+  // 1. Every roster hex in one request, from the first source that answers
+  let ac = null;
+  const tried = [];
+  const hexList = [...byHex.keys()].join(',');
+  for (const s of (env.LIVE_SOURCES ? SOURCES.filter(x => env.LIVE_SOURCES.split(',').includes(x.name)) : SOURCES)) {
+    try {
+      const r = await fetch(s.url(hexList), { headers: UA });
+      if (!r.ok) { tried.push(`${s.name} HTTP ${r.status}`); continue; }
+      const j = await r.json();
+      if (!Array.isArray(j.ac)) { tried.push(`${s.name} unexpected answer`); continue; }
+      ac = j.ac; live.source = s.name; break;
+    } catch (e) { tried.push(`${s.name} ${e.message}`); }
   }
+  if (!ac) {
+    const error = `Live positions unavailable (${tried.join('; ')})`;
+    const prev = await readJSON(env, 'live', null) || { updated: null, aircraft: [], tracked: byHex.size, roster: tails.length };
+    prev.error = error; prev.errorAt = live.updated;
+    await env.BOARD.put('live', JSON.stringify(prev));
+    return { ok: false, error };
+  }
+  if (tried.length) live.fallbackFrom = tried;
 
   // 2. Routes by callsign, cached
   const routes = await readJSON(env, 'routes', {});
   for (const [cs, v] of Object.entries(routes)) if (t - v.t > ROUTE_TTL) delete routes[cs];
-  let lookups = 0;
+  let lookups = 0, routeFails = 0;
 
   for (const a of ac) {
     const tail = byHex.get(String(a.hex || '').toLowerCase());
@@ -91,7 +107,7 @@ export async function liveTick(env, roster, now = new Date()) {
 
     let route = null;
     if (flight && !onGround) {
-      if (!routes[flight] && lookups < ROUTE_LOOKUPS_PER_RUN) { routes[flight] = await lookupRoute(flight, t); lookups++; }
+      if (!routes[flight] && lookups < ROUTE_LOOKUPS_PER_RUN) { routes[flight] = await lookupRoute(flight, t); lookups++; if (routes[flight].failed) routeFails++; }
       const rt = routes[flight];
       if (rt && rt.from && plausible(rt, a.lat, a.lon)) route = rt;
     }
@@ -165,18 +181,18 @@ export async function liveTick(env, roster, now = new Date()) {
   await env.BOARD.put('routes', JSON.stringify(routes));
   await env.BOARD.put('visits', JSON.stringify(visits));
   await env.BOARD.put('lastseen', JSON.stringify(lastSeen));
-  return { ok: true, found: live.found, tracked: live.tracked, routeLookups: lookups };
+  return { ok: true, source: live.source, found: live.found, tracked: live.tracked, routeLookups: lookups, routeFails };
 }
 
 async function lookupRoute(callsign, t) {
   try {
     const r = await fetch(`${ADSBDB}/callsign/${encodeURIComponent(callsign)}`, { headers: UA });
     if (r.status === 404) return { t, unknown: true };
-    if (!r.ok) return { t: t - ROUTE_TTL + 1800e3, unknown: true };     // try again in 30 min
+    if (!r.ok) return { t: t - ROUTE_TTL + 1800e3, unknown: true, failed: r.status };     // try again in 30 min
     const fr = (await r.json()).response?.flightroute;
     const end = x => x && { iata: x.iata_code || x.icao_code, city: x.municipality || x.name || '', lat: x.latitude, lon: x.longitude };
     return fr ? { t, from: end(fr.origin), to: end(fr.destination) } : { t, unknown: true };
-  } catch { return { t: t - ROUTE_TTL + 1800e3, unknown: true }; }
+  } catch { return { t: t - ROUTE_TTL + 1800e3, unknown: true, failed: 0 }; }
 }
 
 async function lookupHex(reg) {
@@ -193,9 +209,18 @@ async function lookupHex(reg) {
 
 // What the page reads: live positions, today's and recent visits, last seen per tail.
 export async function liveView(env) {
-  const [live, visits, lastSeen] = await Promise.all([readJSON(env, 'live', null), readJSON(env, 'visits', {}), readJSON(env, 'lastseen', {})]);
+  const [live, visits, lastSeen, lastRun] = await Promise.all([readJSON(env, 'live', null), readJSON(env, 'visits', {}), readJSON(env, 'lastseen', {}), readJSON(env, 'liverun', null)]);
   const days = Object.keys(visits).sort().slice(-7);
-  return { ...(live || { updated: null, aircraft: [] }), visits: Object.fromEntries(days.map(d => [d, visits[d]])), lastSeen };
+  return { ...(live || { updated: null, aircraft: [] }), visits: Object.fromEntries(days.map(d => [d, visits[d]])), lastSeen, lastRun };
+}
+
+// Run one live check and record how it went (visible on GET /live as lastRun), whatever happens.
+export async function liveRun(env, loadRoster) {
+  let res;
+  try { res = await liveTick(env, await loadRoster(env)); }
+  catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+  await env.BOARD.put('liverun', JSON.stringify({ at: new Date().toISOString(), ...res }));
+  return res;
 }
 
 function addDays(date, n) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }

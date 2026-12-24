@@ -521,7 +521,7 @@ async function loadBoard(){
 async function loadLive(){
   try {
     LIVE = await fetch(LIVE_URL, { cache:'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); });
-    if (!LIVE.updated) setFeed('', 'Live check hasn\'t run yet');
+    if (!LIVE.updated) setFeed(LIVE.error ? 'bad' : '', LIVE.error ? 'Live positions unavailable right now' : 'Live check hasn\'t run yet');
     else if (LIVE.error && LIVE.errorAt && new Date(LIVE.errorAt) > new Date(LIVE.updated)) setFeed('bad', `Live feed down, showing ${agoText(LIVE.updated)}`);
     else setFeed(Date.now() - new Date(LIVE.updated) < 15*60000 ? 'ok' : '', `Live · checked ${agoText(LIVE.updated)} · ${LIVE.found ?? 0} of ${LIVE.tracked ?? 0} tracked jets seen`);
   } catch(e){ setFeed('bad', 'Can\'t reach the livery tracker right now'); }
