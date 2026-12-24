@@ -172,3 +172,18 @@ test('plausibility check', () => {
   assert.equal(plausible(r, 36.5, -111), true);
   assert.equal(plausible(r, 47, -122), false);
 });
+
+test('GET /live starts a check when the last one is over 5.5 minutes old, and only then', async () => {
+  env.ROSTER_URL = 'https://raw.example/liveries.json';
+  const waits = [];
+  const ctx = { waitUntil: p => waits.push(p) };
+  await worker.fetch(new Request('https://w/live'), env, ctx);
+  assert.equal(waits.length, 1);
+  await Promise.all(waits);
+  assert.equal(kv('liverun').ok, true);
+  await worker.fetch(new Request('https://w/live'), env, ctx);
+  await worker.fetch(new Request('https://w/live'), env, ctx);
+  assert.equal(waits.length, 1, 'no extra checks while the last one is fresh');
+  const j = await (await worker.fetch(new Request('https://w/live'), env, ctx)).json();
+  assert.equal(j.aircraft.length, 5);
+});

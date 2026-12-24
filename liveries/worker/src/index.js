@@ -41,12 +41,20 @@ export default {
     ]));
   },
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors() });
 
     if (url.pathname === '/live') {
-      return json(await liveView(env), 200, { 'Cache-Control': 'public, max-age=60' });
+      const view = await liveView(env);
+      // Backstop for the schedule: if the last check is over 5.5 minutes old, run one in the background.
+      // At most one check per 5.5 minutes however often the page is opened, the same pace as the schedule.
+      const last = Date.parse(view.lastRun?.at || 0);
+      if (Date.now() - last > 330e3 && ctx?.waitUntil) {
+        await env.BOARD.put('liverun', JSON.stringify({ ...(view.lastRun || {}), at: new Date().toISOString(), pending: true }));
+        ctx.waitUntil(liveRun(env, loadRosterList));
+      }
+      return json(view, 200, { 'Cache-Control': 'public, max-age=60' });
     }
     if (url.pathname === '/board') {
       const board = await env.BOARD.get('board');
