@@ -101,6 +101,7 @@ section{display:flex;flex-direction:column;gap:12px}
 .route span{color:var(--muted)}
 .route b{color:var(--accent);font-weight:400}
 .links{display:flex;gap:12px;flex-wrap:wrap;font-size:.9rem;margin-top:2px}
+.links a.fd{font-weight:600}
 .tags{display:flex;gap:6px;flex-wrap:wrap}
 .tag{font-family:var(--f-data);font-size:.7rem;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
 .tag.verify{color:var(--warn);border-color:currentColor}
@@ -389,8 +390,13 @@ function tagsHTML(l){
 }
 function linksHTML(l){
   const r = encodeURIComponent(normReg(l.reg));
-  return `<div class="links"><a href="https://www.flightaware.com/live/flight/${r}" target="_blank" rel="noopener">FlightAware</a>`
-    + (l.hex ? `<a href="https://adsb.lol/?icao=${encodeURIComponent(l.hex)}" target="_blank" rel="noopener">Live map</a>` : '')
+  // FlightDeck opens a plane by its transponder (hex) code: tryflightdeck.com/map/aircraft/<hex>.
+  // Roster hex first, else one the board learned at runtime.
+  const hex = (l.hex || (LIVE?.aircraft || []).find(a => a.reg === l.reg)?.hex || '').toLowerCase();
+  return `<div class="links">`
+    + (hex ? `<a class="fd" href="https://www.tryflightdeck.com/map/aircraft/${encodeURIComponent(hex)}" target="_blank" rel="noopener">FlightDeck</a>` : '')
+    + `<a href="https://www.flightaware.com/live/flight/${r}" target="_blank" rel="noopener">FlightAware</a>`
+    + (hex ? `<a href="https://adsb.lol/?icao=${encodeURIComponent(hex)}" target="_blank" rel="noopener">Live map</a>` : '')
     + `<a href="https://www.jetphotos.com/registration/${encodeURIComponent(l.reg)}" target="_blank" rel="noopener">More photos</a></div>`;
 }
 function shell(l, inner, cls=''){
