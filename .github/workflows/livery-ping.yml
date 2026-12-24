@@ -1,0 +1,35 @@
+# Starts the Special Liveries live check every 5 minutes.
+#
+# Why this exists: Cloudflare runs the livery-board Worker's own 5-minute schedule
+# in whichever data center is least busy, and the free flight-data sources refuse
+# requests from those. A check started by a normal web request runs in the data
+# center nearest the caller, where they answer. So this pings /live, and the Worker
+# runs a check in the background if the last one is over 4.5 minutes old.
+#
+# Free on a public repo. GitHub can start scheduled runs a few minutes late, and
+# pauses schedules in a repo with no commits for 60 days.
+# Run it by hand from Actions → "Livery board ping" → Run workflow.
+name: Livery board ping
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping the livery board
+        run: |
+          curl -fsS --max-time 30 -A "OC-Scanner-IntelHQ-livery-ping/1.0" \
+            "https://livery-board.ocscannernews.workers.dev/live" -o live.json
+          python3 - <<'EOF'
+          import json
+          j = json.load(open('live.json'))
+          r = j.get('lastRun') or {}
+          print(f"updated {j.get('updated')} · sweep {j.get('sweep')} · found {j.get('found')} · last run {r.get('at')} {'ok' if r.get('ok') else 'FAILED'} in {r.get('colo')}")
+          EOF

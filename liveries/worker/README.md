@@ -13,6 +13,8 @@ Every 5 minutes (`src/live.js`):
 4. **Logs every SoCal visit by day** (inbound flight, time on the ground, outbound flight), kept 30 days, plus where each tail was last seen. This log is the base for a daily flight queue.
 5. **Fills in missing hex codes** over time: three roster jets still have none, so it tries adsbdb, then adsb.fi by registration when the plane flies.
 
+**What actually starts each check:** Cloudflare runs the Worker's own 5-minute schedule in whichever data center is least busy, and the free sources refuse those. So checks are started by requests to `/live` (which runs one in the background if the last is over 4.5 minutes old): the GitHub Actions workflow `.github/workflows/livery-ping.yml` every 5 minutes, plus anyone with the page open. The schedule stays on as a backup. Each run's data center is in `lastRun.history[].colo`.
+
 No keys and no cost. adsb.lol's data is under the Open Database License (ODbL): any use, including on a public or commercial page, as long as it's credited, which the page does. The two fallbacks are personal, non-commercial use only. Also check adsbdb's terms before any commercial use.
 
 Routes:

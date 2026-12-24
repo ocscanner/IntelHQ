@@ -137,8 +137,12 @@ export async function liveTick(env, roster, now = new Date()) {
   if (!ac) {
     const error = `Live positions unavailable (${tried.join('; ')})`;
     const prev = await readJSON(env, 'live', null) || { updated: null, aircraft: [], tracked: byHex.size, roster: tails.length };
-    prev.error = error; prev.errorAt = live.updated;
-    await env.BOARD.put('live', JSON.stringify(prev));
+    // One refused run (often a scheduled one from a far-away data center) doesn't mark the board down while
+    // its data is still fresh; the failure is in lastRun.history either way.
+    if (!prev.updated || t - Date.parse(prev.updated) > 12 * 60e3) {
+      prev.error = error; prev.errorAt = live.updated;
+      await env.BOARD.put('live', JSON.stringify(prev));
+    }
     return { ok: false, error };
   }
   if (tried.length) live.fallbackFrom = tried;
@@ -281,9 +285,13 @@ export async function liveRun(env, loadRoster, trigger = 'schedule') {
   try { res = await liveTick(env, await loadRoster(env)); }
   catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
   const at = new Date().toISOString();
+  // Which Cloudflare data center ran this (the free sources answer some and refuse others).
+  let colo = null;
+  try { const tr = await fetch('https://www.cloudflare.com/cdn-cgi/trace'); colo = ((await tr.text()).match(/colo=(\w+)/) || [])[1] || null; } catch {}
+  res.colo = colo;
   // Keep the last 36 runs (about 3 hours at 5 minutes) so a gap or a run of refusals shows up in /status.
   const prev = await readJSON(env, 'liverun', null);
-  const history = [{ at, trigger, ok: res.ok, source: res.source || null, error: res.ok ? undefined : (res.error || '').slice(0, 160) },
+  const history = [{ at, trigger, colo, ok: res.ok, source: res.source || null, error: res.ok ? undefined : (res.error || '').slice(0, 160) },
     ...((prev && prev.history) || [])].slice(0, 36);
   await env.BOARD.put('liverun', JSON.stringify({ at, trigger, ...res, history }));
   return res;

@@ -44,6 +44,7 @@ globalThis.fetch = async (url) => {
     return ROUTES[cs] ? new Response(JSON.stringify({ response: { flightroute: ROUTES[cs] } })) : new Response('{"response":"unknown callsign"}', { status: 404 });
   }
   if (url.includes('adsbdb.com/v0/aircraft/')) return new Response('{"response":"unknown aircraft"}', { status: 404 });
+  if (url.includes('cdn-cgi/trace')) return new Response('colo=LAX\n');
   throw new Error('unexpected fetch ' + url);
 };
 function memoryKV() { const m = new Map(); return { m, get: async k => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; }
@@ -196,9 +197,13 @@ test('if every source is down, the last good data stays and the error is noted; 
   assert.equal(kv('live').updated, null);
   assert.match(kv('live').error, /SoCal adsb\.lol HTTP 503; SoCal airplanes\.live HTTP 503; SoCal adsb\.one HTTP 503; worldwide adsb\.lol HTTP 503/);
   globalThis.fetch = saved;
-  await liveTick(env, roster);
+  const t0 = Date.now();
+  await liveTick(env, roster, new Date(t0));
   globalThis.fetch = down;
-  const r = await liveTick(env, roster);
+  let r = await liveTick(env, roster, new Date(t0 + 5 * 60e3));
+  assert.equal(r.ok, false);
+  assert.equal(kv('live').error, undefined, 'one failure with fresh data: not marked down');
+  r = await liveTick(env, roster, new Date(t0 + 13 * 60e3));
   globalThis.fetch = saved;
   assert.equal(r.ok, false);
   assert.equal(kv('live').aircraft.length, 5);
@@ -236,7 +241,7 @@ test('plausibility check', () => {
   assert.equal(plausible(r, 47, -122), false);
 });
 
-test('GET /live starts a check when the last one is over 5.5 minutes old, and only then', async () => {
+test('GET /live starts a check when the last one is over 4.5 minutes old, and only then', async () => {
   env.ROSTER_URL = 'https://raw.example/liveries.json';
   const waits = [];
   const ctx = { waitUntil: p => waits.push(p) };

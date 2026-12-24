@@ -47,10 +47,12 @@ export default {
 
     if (url.pathname === '/live') {
       const view = await liveView(env);
-      // Backstop for the schedule: if the last check is over 5.5 minutes old, run one in the background.
-      // At most one check per 5.5 minutes however often the page is opened, the same pace as the schedule.
+      // If the last check is over 4.5 minutes old, run one in the background. This is how checks really
+      // run: Cloudflare's own schedule runs in far-away data centers the free sources refuse, so a GitHub
+      // Actions ping (.github/workflows/livery-ping.yml) and open pages call /live instead.
+      // At most one check per 4.5 minutes however often it's called.
       const last = Date.parse(view.lastRun?.at || 0);
-      if (Date.now() - last > 330e3 && ctx?.waitUntil) {
+      if (Date.now() - last > 270e3 && ctx?.waitUntil) {
         await env.BOARD.put('liverun', JSON.stringify({ ...(view.lastRun || {}), at: new Date().toISOString(), pending: true }));
         ctx.waitUntil(liveRun(env, loadRosterList, 'page'));
       }
