@@ -110,8 +110,36 @@ test('fills in a missing hex code and tracks that tail from then on', async () =
   await liveTick(env, roster);
   assert.equal(kv('hexes')['D-ABPU'], '3c4b40');
   calls = [];
-  await liveTick(env, roster);
+  await liveTick(env, roster, new Date(Date.now() + 31 * 60e3));   // next worldwide lookup is due after 30 minutes
   assert.ok(calls.find(u => u.includes('api.adsb.lol/v2/hex/')).includes('3c4b40'));
+});
+
+test('worldwide lookup runs at most every 30 minutes and backs off an hour after a refusal; outside positions carry over', async () => {
+  const t0 = new Date('2026-12-23T20:00:00Z');
+  await liveTick(env, roster, t0);
+  const world = () => calls.filter(u => u.includes('/v2/hex/')).length;
+  assert.equal(world(), 1);
+  await liveTick(env, roster, new Date(t0.getTime() + 5 * 60e3));
+  assert.equal(world(), 1, 'not again after 5 minutes');
+  assert.ok(kv('live').aircraft.some(a => a.reg === 'N8653A' || a.status === 'elsewhere' && a.asOf), 'outside planes carried over with asOf');
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (u) => /\/v2\/hex\/|adsb\.fi\/api\/v2\/icao/.test(String(u)) ? (calls.push(String(u)), new Response('', { status: 429 })) : saved(u);
+  await liveTick(env, roster, new Date(t0.getTime() + 31 * 60e3));
+  const after429 = world();
+  await liveTick(env, roster, new Date(t0.getTime() + 62 * 60e3));
+  assert.equal(world(), after429, 'backs off for an hour after a 429');
+  globalThis.fetch = saved;
+  await liveTick(env, roster, new Date(t0.getTime() + 92 * 60e3));
+  assert.equal(world(), after429 + 1, 'tries again after the hour');
+});
+
+test('uses the radar Worker for the sweep when the RADAR binding is there', async () => {
+  const seen = [];
+  env.RADAR = { fetch: async req => { seen.push(req.url); return new Response(JSON.stringify({ ac: feed })); } };
+  const r = await liveTick(env, roster);
+  assert.equal(r.sweep, 'radar');
+  assert.match(seen[0], /\/flights\?lat=33\.55&lon=-117\.6&dist=250/);
+  assert.ok(!calls.some(u => u.includes('/v2/lat/')), 'no direct sweep request');
 });
 
 test('worldwide lookup refused (429) but the SoCal sweep answers: SoCal planes still show, run is ok', async () => {

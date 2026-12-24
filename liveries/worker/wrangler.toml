@@ -33,3 +33,8 @@ SUBREQUEST_BUDGET = "150"
 [[kv_namespaces]]
 binding = "BOARD"
 id = "729ebbfe899c47f3ac8c139025ed4962"
+
+# The IntelHQ radar Worker, reached directly (no public request). Used for the SoCal sweep.
+[[services]]
+binding = "RADAR"
+service = "oc-radar-proxy"

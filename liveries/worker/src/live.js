@@ -36,7 +36,12 @@ const SOURCES = [
 ];
 // SoCal sweep: one circle covering all seven airports with room for arrivals (~35 minutes out).
 export const SWEEP = { lat: 33.55, lon: -117.6, nm: 250 };
+const WORLD_EVERY = 30 * 60e3 - 60e3;   // ~every 30 minutes (a minute of slack for schedule jitter)
+const WORLD_BACKOFF = 60 * 60e3;
 const SWEEP_SOURCES = [
+  // Through the IntelHQ radar Worker (service binding RADAR): it already tries adsb.lol, airplanes.live
+  // and adsb.one, and it is answered when this Worker is refused.
+  { name: 'radar', binding: 'RADAR', url: (lat, lon, d) => `https://oc-radar-proxy/flights?lat=${lat}&lon=${lon}&dist=${d}` },
   { name: 'adsb.lol', url: (lat, lon, d) => `https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/${d}` },
   { name: 'airplanes.live', url: (lat, lon, d) => `https://api.airplanes.live/v2/point/${lat}/${lon}/${d}` },
   { name: 'adsb.one', url: (lat, lon, d) => `https://api.adsb.one/v2/point/${lat}/${lon}/${d}` },
@@ -89,8 +94,9 @@ export async function liveTick(env, roster, now = new Date()) {
   const pick = list => env.LIVE_SOURCES ? list.filter(x => env.LIVE_SOURCES.split(',').includes(x.name)) : list;
   async function first(list, label, urlFor) {
     for (const s of pick(list)) {
+      if (s.binding && !env[s.binding]) continue;
       try {
-        const r = await fetch(urlFor(s), { headers: UA });
+        const r = s.binding ? await env[s.binding].fetch(new Request(urlFor(s), { headers: UA })) : await fetch(urlFor(s), { headers: UA });
         if (!r.ok) { tried.push(`${label} ${s.name} HTTP ${r.status}`); continue; }
         const j = await r.json();
         if (!Array.isArray(j.ac)) { tried.push(`${label} ${s.name} unexpected answer`); continue; }
@@ -100,7 +106,17 @@ export async function liveTick(env, roster, now = new Date()) {
     return null;
   }
   const sweep = await first(SWEEP_SOURCES, 'SoCal', s => s.url(SWEEP.lat, SWEEP.lon, SWEEP.nm));
-  const world = byHex.size ? await first(SOURCES, 'worldwide', s => s.url([...byHex.keys()].join(','))) : null;
+  // Worldwide lookup at most every 30 minutes, and not for an hour after it was refused, so this
+  // Worker isn't rate-limited out of the free sources.
+  const wstate = await readJSON(env, 'worldwide', { at: 0, refusedAt: 0 });
+  const worldDue = byHex.size && t - wstate.at >= WORLD_EVERY && t - (wstate.refusedAt || 0) >= WORLD_BACKOFF;
+  let world = null;
+  if (worldDue) {
+    const before = tried.length;
+    world = await first(SOURCES, 'worldwide', s => s.url([...byHex.keys()].join(',')));
+    const refused = !world && tried.slice(before).some(x => / HTTP (429|403)$/.test(x));
+    await env.BOARD.put('worldwide', JSON.stringify({ at: t, refusedAt: refused ? t : 0, ok: !!world }));
+  }
   live.sweep = sweep ? sweep.name : null;
   live.worldwide = world ? world.name : null;
   live.source = [sweep && sweep.name, world && world.name].filter(Boolean).filter((v, i, x) => x.indexOf(v) === i).join(' + ') || null;
@@ -165,6 +181,16 @@ export async function liveTick(env, roster, now = new Date()) {
       rec.status = 'nearby'; rec.apt = near.code;
     }
     live.aircraft.push(rec);
+  }
+  // Between worldwide lookups, keep the last known positions of planes outside SoCal (up to 40 minutes old),
+  // marked with when they were seen, so cards don't flip to "not seen" in between.
+  if (!world) {
+    const prevLive = await readJSON(env, 'live', null);
+    const have = new Set(live.aircraft.map(a => a.hex));
+    for (const p of (prevLive && prevLive.aircraft) || []) {
+      const asOf = p.asOf || prevLive.updated;
+      if (p.status === 'elsewhere' && !have.has(p.hex) && byHex.has(p.hex) && t - Date.parse(asOf) <= 40 * 60e3) live.aircraft.push({ ...p, asOf });
+    }
   }
   live.found = live.aircraft.length;
 
