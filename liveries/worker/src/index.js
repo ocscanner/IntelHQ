@@ -1,6 +1,11 @@
 /**
  * OC Scanner — Special Livery flight board (livery-board Worker)
  *
+ * Two layers:
+ *   Live (free, always on, src/live.js): every 5 minutes, where every special-livery tail is right now,
+ *     which ones are heading to / on the ground at / just left a SoCal airport, and a log of visits.
+ *   Schedule (optional, needs an AeroDataBox key; skipped quietly without one):
+ *
  * On a schedule, this pulls the arrivals/departures board (FIDS) for each SoCal airport from
  * AeroDataBox, keeps the flights flown by a tail on our special-livery roster, and saves them to KV.
  * The tracker page (liveries/index.html) reads the saved board from GET /board, so page visitors
@@ -11,13 +16,16 @@
  * = 42 calls / 84 units a day, about 2,500 units a month (fits AeroDataBox Pro, 5,000).
  *
  * Routes
- *   GET /board                      public: the saved board (cached 5 min)
+ *   GET /live                       public: live positions, SoCal visits by day, last seen per tail
+ *   GET /board                      public: the saved schedule board (cached 5 min)
  *   GET /status?key=ADMIN_KEY       usage this month, last run, last error
  *   GET /run?key=ADMIN_KEY          check now. &day=today|tomorrow|both (default today),
  *                                   &airports=SNA,LAX to test with fewer airports
  *
  * Settings: see wrangler.toml. Secrets: RAPIDAPI_KEY, ADMIN_KEY.
  */
+
+import { liveTick, liveView } from './live.js';
 
 const API_HOST = 'aerodatabox.p.rapidapi.com';
 const TZ = 'America/Los_Angeles';
@@ -27,13 +35,19 @@ const DEFAULT_ROSTER = 'https://raw.githubusercontent.com/ocscanner/IntelHQ/main
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(tick(env));
+    ctx.waitUntil(Promise.allSettled([
+      loadRosterList(env).then(r => liveTick(env, r)),
+      env.RAPIDAPI_KEY ? tick(env) : null,          // schedule layer only with an AeroDataBox key
+    ]));
   },
 
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors() });
 
+    if (url.pathname === '/live') {
+      return json(await liveView(env), 200, { 'Cache-Control': 'public, max-age=60' });
+    }
     if (url.pathname === '/board') {
       const board = await env.BOARD.get('board');
       return json(board ? JSON.parse(board) : { updated: null, checked: {}, aircraft: {} }, 200,
@@ -42,18 +56,24 @@ export default {
 
     // Everything else needs ?key=ADMIN_KEY (and is off entirely until ADMIN_KEY is set)
     if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) {
-      return json({ error: 'Use GET /board' }, 404);
+      return json({ error: 'Use GET /live or GET /board' }, 404);
     }
     if (url.pathname === '/status') {
       const state = await readJSON(env, 'state', {});
       const board = await readJSON(env, 'board', {});
+      const live = await readJSON(env, 'live', {});
       return json({
+        live: { updated: live.updated || null, tracked: live.tracked, found: live.found, error: live.error || null, errorAt: live.errorAt || null },
+        schedule: env.RAPIDAPI_KEY ? 'on' : 'off (no RAPIDAPI_KEY)',
         running: state.job ? { dates: state.job.dates, done: state.job.i, of: state.job.queue.length } : null,
         lastRun: state.lastJob || null,
         updated: board.updated || null, next: board.next || null, checked: board.checked || {},
         usage: board.usage || null, lastError: board.lastError || null,
         tails: Object.keys(board.aircraft || {}).length,
       });
+    }
+    if (url.pathname === '/run-live') {
+      return json(await liveTick(env, await loadRosterList(env)));
     }
     if (url.pathname === '/run') {
       const day = ['today', 'tomorrow', 'both'].includes(url.searchParams.get('day')) ? url.searchParams.get('day') : 'today';
@@ -104,6 +124,12 @@ async function startJob(env, day, slot, onlyAirports) {
   state.job = { slot, dates, airports, partial: airports.length < SOCAL.length, queue, i: 0, found: [], started: new Date().toISOString() };
   await env.BOARD.put('state', JSON.stringify(state));
   return { slot, dates, airports, calls: queue.length };
+}
+
+async function loadRosterList(env) {
+  const r = await fetch(env.ROSTER_URL || DEFAULT_ROSTER, { cf: { cacheTtl: 3600 } });
+  if (!r.ok) throw new Error(`Couldn't load the tail list (HTTP ${r.status}). Check ROSTER_URL.`);
+  return ((await r.json()).aircraft || []).filter(a => a.reg && a.status !== 'Retired');
 }
 
 async function loadRoster(env) {

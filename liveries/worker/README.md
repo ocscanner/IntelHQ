@@ -1,13 +1,29 @@
 # livery-board Worker
 
-The flight schedule service behind **News → Special Liveries** in IntelHQ.
+The service behind **News & Weather → Special Liveries** in IntelHQ. It has two layers.
 
-Twice a day it pulls each SoCal airport's arrivals and departures board from AeroDataBox (LAX, SNA, LGB, BUR, ONT, SAN, PSP), picks out flights flown by a plane on the special-livery roster, and saves them in Cloudflare KV. The tracker page (`liveries/index.html`) reads them from `GET /board`. Page visitors never call AeroDataBox, so the cost doesn't change with traffic.
+## Live layer (free, always on)
 
-- **Matching:** by tail number, or by transponder code when the board leaves the tail number out.
-- **Cost doesn't depend on the roster.** Adding liveries to `liveries/liveries.json` costs nothing extra.
-- **Tail list:** read from GitHub, so updating `liveries.json` updates what gets matched.
-- **Address:** `https://livery-board.ocscannernews.workers.dev`. If it's different, change `BOARD_URL` near the top of the script in `liveries/index.html`.
+Every 5 minutes (`src/live.js`):
+
+1. **One request to adsb.fi's open data API** for every roster tail with a transponder (hex) code, anywhere in the world.
+2. **Each airborne tail's route from adsbdb.com, by callsign.** Cached 12 hours per callsign, and dropped if it doesn't fit where the plane actually is.
+3. **Sorts the tails** into heading to a SoCal airport (with an arrival estimate from distance and speed), on the ground at one, just left one, or in the area. It saves that as `GET /live`.
+4. **Logs every SoCal visit by day** (inbound flight, time on the ground, outbound flight), kept 30 days, plus where each tail was last seen. This log is the base for a daily flight queue.
+5. **Fills in missing hex codes** over time: three roster jets still have none, so it tries adsbdb, then adsb.fi by registration when the plane flies.
+
+No keys and no cost. adsb.fi's open data is for personal, non-commercial use, which fits a private dashboard. If the tracker is ever shown on a commercial OC Scanner page, check adsb.fi's terms first or switch sources. The page credits adsb.fi and adsbdb.
+
+Routes:
+
+- `GET /live`: public. Live positions, SoCal visits by day (last 7), and last seen per tail.
+- `GET /run-live?key=ADMIN_KEY`: runs a live check right away.
+
+## Schedule layer (optional, AeroDataBox, off without a key)
+
+With an AeroDataBox key it also reads each SoCal airport's arrivals and departures board at the `RUN_PLAN` times. That adds tomorrow's planned flights, which the free layer can't see. Without `RAPIDAPI_KEY` it makes no calls and logs nothing, and the page hides the schedule section.
+
+The rest of this file is about the schedule layer.
 
 ## When it checks
 

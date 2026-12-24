@@ -8,11 +8,11 @@ preview_urls = false
 [observability]
 enabled = true
 
-# Wakes every 15 minutes, but only calls AeroDataBox at the RUN_PLAN times below.
+# Wakes every 5 minutes: the free live check runs every time; AeroDataBox (only with a key) runs at RUN_PLAN times.
 # A check pulls each SoCal airport's arrivals/departures board (two 12-hour windows per day)
 # and keeps flights flown by a roster tail. On the paid Workers plan it finishes in one wake-up.
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/5 * * * *"]
 
 [vars]
 # The tail list. Raw GitHub so it works wherever IntelHQ is hosted.

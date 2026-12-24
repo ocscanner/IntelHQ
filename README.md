@@ -18,11 +18,7 @@ shows it in a frame; **Full screen** opens it on its own. Every feed is public, 
 
 ## Special Liveries
 
-**News → Special Liveries** is a board of special-livery airliners (heritage jets, state flags, Disney planes and so on)
-arriving at and departing SoCal airports today and tomorrow, with photos from Planespotters.net. The page lives at
-`liveries/` and the tab shows it in a frame. The tail list is `liveries/liveries.json`. Flight schedules come from the
-`livery-board` Worker in `liveries/worker/`, which checks AeroDataBox twice a day; setup is in
-[`liveries/worker/README.md`](liveries/worker/README.md).
+**News & Weather → Special Liveries** tracks special-livery airliners (heritage jets, state flags, Disney planes and so on) at SoCal airports. It shows which ones are heading in, on the ground, or just left right now, and keeps a log of the day's visits, with photos from Planespotters.net. Live positions are free: adsb.fi open data and adsbdb routes, checked every 5 minutes by the `livery-board` Worker in `liveries/worker/`. Scheduled flights from AeroDataBox are an optional extra. The page lives at `liveries/`; the tail list is `liveries/liveries.json`. Details are in [`liveries/worker/README.md`](liveries/worker/README.md).
 
 ## Newsroom workflow
 

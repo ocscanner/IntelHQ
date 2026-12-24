@@ -1,0 +1,141 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/index.js';
+import { liveTick, liveView, plausible, AIRPORTS } from '../src/live.js';
+
+const roster = [
+  { reg: 'N8653A', hex: 'abe42c', airline: 'Southwest', livery: 'California One' },
+  { reg: 'N8710M', hex: 'abfc71', airline: 'Southwest', livery: 'Imua One' },
+  { reg: 'N917NN', hex: 'acae2e', airline: 'American', livery: 'AirCal' },
+  { reg: 'N8690A', hex: 'abf29f', airline: 'Southwest', livery: 'Colorado One' },
+  { reg: 'N492AS', hex: 'a61797', airline: 'Alaska', livery: 'UNCF' },
+  { reg: 'D-ABPU', hex: null, airline: 'Lufthansa', livery: '100 Years' },
+];
+const ap = (iata, city, lat, lon) => ({ iata_code: iata, municipality: city, latitude: lat, longitude: lon });
+const ROUTES = {
+  SWA100: { origin: ap('DEN', 'Denver', 39.86, -104.67), destination: ap('SNA', 'Santa Ana', 33.6757, -117.8682) },
+  AAL200: { origin: ap('LAX', 'Los Angeles', 33.9425, -118.4081), destination: ap('PHX', 'Phoenix', 33.43, -112.01) },
+  SWA300: { origin: ap('LAS', 'Las Vegas', 36.08, -115.15), destination: ap('LIH', 'Lihue', 21.98, -159.34) },
+  ASA400: { origin: ap('SEA', 'Seattle', 47.45, -122.31), destination: ap('BOS', 'Boston', 42.36, -71.01) }, // wrong for its position
+};
+// Where each plane is in the fake feed
+let feed;
+const baseFeed = () => [
+  { hex: 'abe42c', flight: 'SWA100  ', lat: 34.5, lon: -115.5, alt_baro: 24000, gs: 420, seen: 1 },   // DEN→SNA, ~125 nm out
+  { hex: 'abfc71', flight: 'SWA555', lat: 32.7310, lon: -117.1892, alt_baro: 'ground', gs: 0, seen: 2 }, // on the ground at SAN
+  { hex: 'acae2e', flight: 'AAL200', lat: 33.80, lon: -116.9, alt_baro: 18000, gs: 380, seen: 0 },       // LAX→PHX, just left
+  { hex: 'abf29f', flight: 'SWA300', lat: 34.38, lon: -114.69, alt_baro: 32000, gs: 450, seen: 0 },     // LAS→LIH, overhead-ish but not SoCal-bound
+  { hex: 'a61797', flight: 'ASA400', lat: 33.55, lon: -117.75, alt_baro: 9000, gs: 300, seen: 0 },        // route doesn't fit: ignored
+];
+let calls;
+globalThis.fetch = async (url) => {
+  url = String(url); calls.push(url);
+  if (url.includes('liveries.json')) return new Response(JSON.stringify({ aircraft: roster }));
+  if (url.includes('opendata.adsb.fi/api/v2/icao/')) {
+    const want = url.split('/icao/')[1].split(',');
+    return new Response(JSON.stringify({ ac: feed.filter(a => want.includes(a.hex)) }));
+  }
+  if (url.includes('opendata.adsb.fi/api/v2/registration/D-ABPU')) return new Response(JSON.stringify({ ac: [{ hex: '3c4b40' }] }));
+  if (url.includes('adsbdb.com/v0/callsign/')) {
+    const cs = decodeURIComponent(url.split('/callsign/')[1]);
+    return ROUTES[cs] ? new Response(JSON.stringify({ response: { flightroute: ROUTES[cs] } })) : new Response('{"response":"unknown callsign"}', { status: 404 });
+  }
+  if (url.includes('adsbdb.com/v0/aircraft/')) return new Response('{"response":"unknown aircraft"}', { status: 404 });
+  throw new Error('unexpected fetch ' + url);
+};
+function memoryKV() { const m = new Map(); return { m, get: async k => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; }
+let env;
+const kv = k => JSON.parse(env.BOARD.m.get(k) || 'null');
+beforeEach(() => { calls = []; feed = baseFeed(); env = { BOARD: memoryKV() }; });
+
+test('one adsb.fi request covers every roster tail that has a hex code', async () => {
+  await liveTick(env, roster);
+  const adsb = calls.filter(u => u.includes('/icao/'));
+  assert.equal(adsb.length, 1);
+  assert.equal(adsb[0].split('/icao/')[1].split(',').length, 5);
+});
+
+test('works out inbound with an ETA, on the ground, just left, and elsewhere', async () => {
+  const now = new Date('2026-12-23T20:00:00Z');
+  await liveTick(env, roster, now);
+  const live = kv('live');
+  const by = Object.fromEntries(live.aircraft.map(a => [a.reg, a]));
+  assert.equal(by.N8653A.status, 'inbound');
+  assert.equal(by.N8653A.apt, 'SNA');
+  assert.equal(by.N8653A.route.from, 'DEN');
+  const etaMin = (new Date(by.N8653A.eta) - now) / 60000;
+  assert.ok(etaMin > 15 && etaMin < 35, `ETA ${etaMin} min`);
+  assert.equal(by.N8710M.status, 'ground');
+  assert.equal(by.N8710M.apt, 'SAN');
+  assert.equal(by.N917NN.status, 'departed');
+  assert.equal(by.N917NN.apt, 'LAX');
+  assert.equal(by.N8690A.status, 'elsewhere');
+  assert.equal(by.N8690A.route.to, 'LIH');
+  assert.equal(by.N492AS.route, null, 'a route that does not fit the position is dropped');
+  assert.equal(by.N492AS.status, 'nearby', 'still shown as in the area');
+});
+
+test('routes are looked up once per callsign and cached', async () => {
+  await liveTick(env, roster);
+  await liveTick(env, roster);
+  assert.equal(calls.filter(u => u.includes('/callsign/SWA100')).length, 1);
+});
+
+test('visit log: one entry per stop, from inbound through departure', async () => {
+  const t0 = new Date('2026-12-23T20:00:00Z');
+  await liveTick(env, roster, t0);
+  // 30 min later California One is on the ground at SNA
+  feed = baseFeed(); feed[0] = { hex: 'abe42c', flight: 'SWA100', lat: 33.676, lon: -117.868, alt_baro: 'ground', gs: 5, seen: 1 };
+  await liveTick(env, roster, new Date(t0.getTime() + 30 * 60e3));
+  // Then it leaves on SWA77 to Phoenix, seen on two runs
+  ROUTES.SWA77 = { origin: ap('SNA', 'Santa Ana', 33.6757, -117.8682), destination: ap('PHX', 'Phoenix', 33.43, -112.01) };
+  feed[0] = { hex: 'abe42c', flight: 'SWA77', lat: 33.6, lon: -116.5, alt_baro: 20000, gs: 400, seen: 0 };
+  await liveTick(env, roster, new Date(t0.getTime() + 75 * 60e3));
+  await liveTick(env, roster, new Date(t0.getTime() + 80 * 60e3));
+  const day = kv('visits')['2026-12-23'].filter(v => v.reg === 'N8653A');
+  assert.equal(day.length, 1);
+  assert.equal(day[0].apt, 'SNA');
+  assert.equal(day[0].from, 'DEN');
+  assert.equal(day[0].inFlight, 'SWA100');
+  assert.ok(day[0].groundFrom);
+  assert.equal(day[0].outFlight, 'SWA77');
+  assert.equal(day[0].to, 'PHX');
+  assert.equal(kv('lastseen').N8653A.apt, 'SNA');
+});
+
+test('fills in a missing hex code and tracks that tail from then on', async () => {
+  await liveTick(env, roster);
+  assert.equal(kv('hexes')['D-ABPU'], '3c4b40');
+  calls = [];
+  await liveTick(env, roster);
+  assert.ok(calls.find(u => u.includes('/icao/')).includes('3c4b40'));
+});
+
+test('if adsb.fi is down, the last good live data stays and the error is noted', async () => {
+  await liveTick(env, roster);
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (u) => String(u).includes('adsb.fi') ? new Response('', { status: 503 }) : saved(u);
+  const r = await liveTick(env, roster);
+  globalThis.fetch = saved;
+  assert.equal(r.ok, false);
+  assert.equal(kv('live').aircraft.length, 5);
+  assert.match(kv('live').error, /503/);
+});
+
+test('GET /live is public and the scheduled run does the live check with no AeroDataBox key', async () => {
+  env.ROSTER_URL = 'https://raw.example/liveries.json';
+  let p; await worker.scheduled({}, env, { waitUntil: x => { p = x; } }); await p;
+  assert.ok(!calls.some(u => u.includes('aerodatabox')), 'no AeroDataBox calls without a key');
+  const r = await worker.fetch(new Request('https://w/live'), env);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.aircraft.length, 5);
+  assert.ok(j.visits);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
+});
+
+test('plausibility check', () => {
+  const r = { from: { lat: 39.86, lon: -104.67 }, to: { lat: AIRPORTS.SNA.lat, lon: AIRPORTS.SNA.lon } };
+  assert.equal(plausible(r, 36.5, -111), true);
+  assert.equal(plausible(r, 47, -122), false);
+});

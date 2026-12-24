@@ -107,6 +107,21 @@ section{display:flex;flex-direction:column;gap:12px}
 
 .empty{background:var(--panel);border:1px dashed var(--line-2);border-radius:10px;padding:18px;color:var(--fg-2);display:flex;flex-direction:column;gap:6px}
 .empty strong{font-family:var(--f-display);font-size:1.1rem;color:var(--fg);letter-spacing:.04em}
+.dir.ground{color:var(--warn)} .dir.departed{color:var(--accent)} .dir.nearby{color:var(--fg-2)}
+.tele{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-family:var(--f-data);font-size:.8rem;font-variant-numeric:tabular-nums}
+.tele div{background:var(--panel-2);border-radius:5px;padding:4px 6px;min-width:0}
+.tele span{display:block;color:var(--muted);font-size:.66rem;letter-spacing:.08em;text-transform:uppercase}
+.now{font-family:var(--f-data);font-size:.78rem;color:var(--fg-2)}
+.now b{color:var(--live);font-weight:400}
+.logwrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+table.log{width:100%;border-collapse:collapse;font-size:.95rem;min-width:640px}
+table.log th{font-family:var(--f-data);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;font-weight:400;padding:8px 12px;border-bottom:1px solid var(--line)}
+table.log td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+table.log tr:last-child td{border-bottom:0}
+table.log td.t{font-family:var(--f-data);font-variant-numeric:tabular-nums;white-space:nowrap}
+table.log td.lapt{font-family:var(--f-display);font-weight:700;letter-spacing:.05em}
+table.log .reg{font-family:var(--f-data);color:var(--fg-2);font-size:.85rem}
+.sub{font-size:.9rem;color:var(--muted);margin:-6px 0 0}
 footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:4px}
 
 @media (max-width:900px){.airports{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -120,11 +135,34 @@ footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padd
       <span class="eyebrow">OC Scanner · IntelHQ</span>
       <h1>Special Livery Tracker</h1>
     </div>
-    <div class="feed"><span class="dot" id="feedDot"></span><span id="feedText">Loading schedules…</span></div>
+    <div class="feed"><span class="dot" id="feedDot"></span><span id="feedText">Loading live positions…</span></div>
   </header>
 
   <nav class="airports" id="airports" aria-label="Filter by airport"></nav>
 
+  <div class="filters">
+    <select id="airlineSel" aria-label="Airline"><option value="">All airlines</option></select>
+    <select id="catSel" aria-label="Category"><option value="">All categories</option></select>
+    <input type="search" id="q" placeholder="Search livery, tail, flight…" aria-label="Search">
+    <label class="tog"><input type="checkbox" id="fullOnly"> Full paint only</label>
+  </div>
+
+  <section>
+    <h2 id="liveTitle">Right now in SoCal <span class="count" id="liveCount"></span></h2>
+    <div class="grid" id="liveGrid"></div>
+    <div class="empty" id="liveEmpty" hidden>
+      <strong id="liveEmptyTitle"></strong>
+      <span id="liveEmptyText"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="logTitle">Today's SoCal log <span class="count" id="logCount"></span></h2>
+    <p class="sub">Every special livery seen heading into, sitting at, or leaving a SoCal airport today, checked every 5 minutes.</p>
+    <div class="logwrap" id="logWrap"></div>
+  </section>
+
+  <section id="schedSec" hidden>
   <div class="filters">
     <div class="seg" id="daySeg" role="group" aria-label="Day">
       <button type="button" data-day="0" aria-pressed="true">Today</button>
@@ -135,14 +173,8 @@ footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padd
       <button type="button" data-dir="arr" aria-pressed="false">Arrivals</button>
       <button type="button" data-dir="dep" aria-pressed="false">Departures</button>
     </div>
-    <select id="airlineSel" aria-label="Airline"><option value="">All airlines</option></select>
-    <select id="catSel" aria-label="Category"><option value="">All categories</option></select>
-    <input type="search" id="q" placeholder="Search livery, tail, flight…" aria-label="Search">
-    <label class="tog"><input type="checkbox" id="fullOnly"> Full paint only</label>
     <label class="tog" id="pastTog"><input type="checkbox" id="showPast"> Show earlier flights</label>
   </div>
-
-  <section>
     <h2 id="boardTitle">SoCal board <span class="count" id="boardCount"></span></h2>
     <div class="grid" id="boardGrid"></div>
     <div class="empty" id="boardEmpty" hidden>
@@ -157,7 +189,8 @@ footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padd
   </section>
 
   <footer>
-    <span>Flight data: <a href="https://aerodatabox.com" target="_blank" rel="noopener">AeroDataBox</a> airport boards, checked at 6 AM and 6 PM. Airlines often assign a specific plane a day ahead or less, so tomorrow fills in through the evening and planes can still be swapped last minute.</span>
+    <span>Live positions: <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> open data (personal, non-commercial use), checked every 5 minutes. Routes: <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb.com</a>, matched to where each plane is. Arrival times are estimates from distance and speed.</span>
+    <span id="schedCredit" hidden>Schedules: <a href="https://aerodatabox.com" target="_blank" rel="noopener">AeroDataBox</a> airport boards, checked at 6 AM and 6 PM. Airlines often assign a specific plane a day ahead or less, so planes can still be swapped last minute.</span>
     <span>Photos: <a href="https://www.planespotters.net" target="_blank" rel="noopener">Planespotters.net</a>, credited to each photographer. Roster updated <span id="rosterDate"></span>.</span>
   </footer>
 </div>
@@ -166,7 +199,9 @@ footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padd
 (() => {
 'use strict';
 // After deploying the livery-board Worker, this is its /board address.
-const BOARD_URL = 'https://livery-board.ocscannernews.workers.dev/board';
+const WORKER = 'https://livery-board.ocscannernews.workers.dev';
+const BOARD_URL = WORKER + '/board';     // schedules (only when an AeroDataBox key is set)
+const LIVE_URL = WORKER + '/live';       // free live positions, every 5 minutes
 const TZ = 'America/Los_Angeles';
 const AIRPORTS = [
   { code:'LAX', name:'Los Angeles Intl' }, { code:'SNA', name:'John Wayne' }, { code:'LGB', name:'Long Beach' },
@@ -184,7 +219,8 @@ const store = {
   set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
 };
 
-let ROSTER = [], BOARD = null;
+let ROSTER = [], BOARD = null, LIVE = null;
+const hasSchedule = () => !!(BOARD && Object.keys(BOARD.checked || {}).length);
 const filter = { apt:'', day:0, dir:'', airline:'', cat:'', q:'', full:false, past:false };
 
 // ── time ──
@@ -267,6 +303,72 @@ function fillPhoto(card){
   });
 }
 
+// ── live (free) ──
+const byReg = () => new Map(ROSTER.map(l => [l.reg, l]));
+function agoText(iso){
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60); if (h < 36) return `${h} hr ago`; return `${Math.round(h / 24)} days ago`;
+}
+const ORDER = { inbound: 0, ground: 1, departed: 2, nearby: 3 };
+function liveSocal(){
+  if (!LIVE?.aircraft) return [];
+  const R = byReg();
+  return LIVE.aircraft.filter(a => a.status in ORDER && R.has(a.reg)).map(a => ({ a, l: R.get(a.reg) }))
+    .sort((x, y) => ORDER[x.a.status] - ORDER[y.a.status] || (x.a.eta && y.a.eta ? new Date(x.a.eta) - new Date(y.a.eta) : 0));
+}
+function liveCard({ a, l }){
+  const cs = esc(a.flight || 'flight');
+  let head, leg;
+  if (a.status === 'inbound'){
+    const eta = a.eta ? new Date(a.eta) : null;
+    head = `<span class="dir arr">Arriving ${esc(a.apt)}</span><span class="when">${eta ? '~' + fmtTime(eta) : ''}${eta && untilText(eta) ? `<small>${untilText(eta)}</small>` : ''}</span>`;
+    leg = `from <b>${esc(a.route.fromCity || a.route.from)}</b> (${esc(a.route.from)}) · ${cs}${a.dist != null ? ` · ${a.dist} nm out` : ''}`;
+  } else if (a.status === 'ground'){
+    head = `<span class="dir ground">On the ground · ${esc(a.apt)}</span>`;
+    leg = a.flight ? `last flight ${cs}` : 'parked';
+  } else if (a.status === 'departed'){
+    head = `<span class="dir departed">Left ${esc(a.apt)}</span>`;
+    leg = `to <b>${esc(a.route.toCity || a.route.to)}</b> (${esc(a.route.to)}) · ${cs}`;
+  } else {
+    head = `<span class="dir nearby">Near ${esc(a.apt)}</span>`;
+    leg = a.route ? `${esc(a.route.from)} → ${esc(a.route.to)} · ${cs}` : cs;
+  }
+  const tele = a.onGround ? '' : `<div class="tele"><div><span>Alt</span>${a.alt != null ? Math.round(a.alt).toLocaleString() + ' ft' : '—'}</div><div><span>Speed</span>${a.gs != null ? a.gs + ' kt' : '—'}</div><div><span>Flight</span>${cs}</div></div>`;
+  return shell(l, `<div class="move">${head}</div><div class="leg">${leg}</div>
+    <div class="livery">${esc(l.livery)}</div>
+    <div class="meta"><span>${esc(l.airline)}</span><span class="reg">${esc(l.reg)}</span><span>${esc(l.type)}</span></div>
+    ${tele}${tagsHTML(l)}${linksHTML(l)}`);
+}
+function nowLine(l){
+  const a = LIVE?.aircraft?.find(x => x.reg === l.reg);
+  const ls = LIVE?.lastSeen?.[l.reg];
+  const parts = [];
+  if (a){
+    if (a.onGround) parts.push(`<b>Now:</b> on the ground${a.flight ? ` (last flight ${esc(a.flight)})` : ''}`);
+    else parts.push(`<b>Now:</b> in the air${a.route ? ` ${esc(a.route.from)} → ${esc(a.route.to)}` : ''}${a.flight ? ` · ${esc(a.flight)}` : ''}`);
+  } else if (LIVE?.updated) parts.push(l.hex ? 'Not seen in the last few minutes' : 'Transponder code not known yet');
+  if (ls) parts.push(`Last at ${esc(ls.apt)} ${agoText(ls.at)}`);
+  return parts.length ? `<div class="now">${parts.join(' · ')}</div>` : '';
+}
+function logRows(){
+  const today = pacificDate();
+  const R = byReg();
+  return (LIVE?.visits?.[today] || []).map(v => ({ v, l: R.get(v.reg) })).filter(x => x.l)
+    .map(x => ({ ...x, t: new Date(x.v.groundFrom || x.v.eta || x.v.firstAt) }))
+    .sort((a, b) => a.t - b.t);
+}
+function logHTML(rows){
+  if (!rows.length) return `<div class="empty" style="border:0"><strong>Nothing logged yet today</strong><span>${LIVE?.updated ? 'The first special livery to come through a SoCal airport today shows up here.' : 'The live check hasn\'t run yet.'}</span></div>`;
+  const tm = s => s ? fmtTime(new Date(s)) : '—';
+  return `<table class="log"><thead><tr><th>Time</th><th>Airport</th><th>Livery</th><th>In</th><th>On the ground</th><th>Out</th></tr></thead><tbody>${rows.map(({ v, l }) => `<tr>
+    <td class="t">${tm(v.groundFrom || v.eta || v.firstAt)}</td><td class="lapt">${esc(v.apt)}</td>
+    <td>${esc(l.livery)}<br><span class="reg">${esc(l.reg)} · ${esc(l.airline)}</span></td>
+    <td>${v.from ? `${esc(v.inFlight || '')} from ${esc(v.from)}${v.eta && !v.groundFrom ? `<br><span class="reg">est. ${tm(v.eta)}</span>` : ''}` : '—'}</td>
+    <td class="t">${v.groundFrom ? `${tm(v.groundFrom)}–${tm(v.groundTo)}` : '—'}</td>
+    <td>${v.outFlight ? `${esc(v.outFlight)} to ${esc(v.to)}` : '—'}</td></tr>`).join('')}</tbody></table>`;
+}
+
 // ── rendering ──
 function passes(l){
   if (filter.airline && l.airline !== filter.airline) return false;
@@ -316,30 +418,57 @@ function moveCard(m){
 }
 function rosterCard(l, fl, checked){
   const when = filter.day === 0 ? 'today' : 'tomorrow';
-  let line;
+  let line = '';
+  if (hasSchedule()){
   if (fl?.length) line = `<div class="route">${filter.day === 0 ? 'Today' : 'Tomorrow'}: ${routeChain(fl)}</div>`;
   else if (checked) line = `<div class="route">Not scheduled at a SoCal airport ${when}</div>`;
   else line = `<div class="route">${filter.day === 0 ? 'Today not checked yet' : 'Tomorrow is checked around 6 PM'}</div>`;
+  }
   return shell(l, `<div class="livery">${esc(l.livery)}</div>
     <div class="meta"><span>${esc(l.airline)}</span><span class="reg">${esc(l.reg)}</span><span>${esc(l.type)}</span></div>
-    ${line}${tagsHTML(l)}${linksHTML(l)}`);
+    ${nowLine(l)}${line}${tagsHTML(l)}${linksHTML(l)}`);
 }
 function mount(grid, html){ grid.innerHTML = html; grid.querySelectorAll('.card').forEach(c => io ? io.observe(c) : fillPhoto(c)); }
 
 function render(){
   const date = dayDate(filter.day);
-  const all = movements(date).filter(m => passes(m.l) && matchesQuery(m.l, m.all));
-  // airport counts reflect day + airline/category/search filters, not the airport itself
+  const sched = hasSchedule();
+  const all = sched ? movements(date).filter(m => passes(m.l) && matchesQuery(m.l, m.all)) : [];
+  const liveAll = liveSocal().filter(x => passes(x.l) && matchesQuery(x.l, [{ num: x.a.flight, cs: x.a.flight, dep: { iata: x.a.route?.from || '' }, arr: { iata: x.a.route?.to || '' } }]));
+  // airport counts follow the airline/category/search filters, not the airport itself
+  const liveN = {}; for (const x of liveAll) liveN[x.a.apt] = (liveN[x.a.apt] || 0) + 1;
   const counts = {}; for (const m of all) if (!m.past || filter.past) counts[m.apt] = (counts[m.apt] || 0) + 1;
   const totalTails = new Set(all.filter(m => !m.past || filter.past).map(m => m.l.reg)).size;
+  const sum = o => Object.values(o).reduce((a, c) => a + c, 0);
   document.querySelectorAll('.apt').forEach(b => {
-    const code = b.dataset.code, n = code ? (counts[code] || 0) : Object.values(counts).reduce((a,c) => a+c, 0);
-    const el = b.querySelector('.n'); el.textContent = `${n} ${n === 1 ? 'flight' : 'flights'}`; el.classList.toggle('hot', n > 0);
+    const code = b.dataset.code;
+    const n = code ? (liveN[code] || 0) : sum(liveN), s = code ? (counts[code] || 0) : sum(counts);
+    const el = b.querySelector('.n'); el.textContent = `${n} now${sched ? ` · ${s} sched` : ''}`; el.classList.toggle('hot', n > 0);
     b.setAttribute('aria-pressed', String(filter.apt === code));
   });
+
+  // Right now in SoCal
+  const liveShown = liveAll.filter(x => !filter.apt || x.a.apt === filter.apt);
+  $('liveTitle').firstChild.nodeValue = `Right now ${filter.apt ? 'at ' + filter.apt : 'in SoCal'} `;
+  $('liveCount').textContent = LIVE?.updated ? `${liveShown.length} special ${liveShown.length === 1 ? 'livery' : 'liveries'} · checked ${agoText(LIVE.updated)}` : '';
+  mount($('liveGrid'), liveShown.map(liveCard).join(''));
+  $('liveEmpty').hidden = liveShown.length > 0;
+  if (!liveShown.length){
+    if (!LIVE?.updated){ $('liveEmptyTitle').textContent = 'Live positions aren\'t in yet'; $('liveEmptyText').textContent = 'The livery-board Worker checks every 5 minutes. Positions appear after its first check.'; }
+    else { $('liveEmptyTitle').textContent = `No special liveries ${filter.apt ? 'near ' + filter.apt : 'in SoCal'} right now`;
+      $('liveEmptyText').textContent = `${LIVE.found ?? 0} of the ${LIVE.tracked ?? ROSTER.length} tracked jets are visible right now${liveAll.length && filter.apt ? `, ${liveAll.length} of them at other SoCal airports` : ''}. The roster below shows where the rest are.`; }
+  }
+
+  // Today's log
+  const rows = logRows().filter(x => passes(x.l) && (!filter.apt || x.v.apt === filter.apt) && matchesQuery(x.l, []));
+  $('logCount').textContent = `${rows.length} ${rows.length === 1 ? 'visit' : 'visits'}`;
+  $('logWrap').innerHTML = logHTML(rows);
+
+  // Schedules (only with AeroDataBox data)
+  $('schedSec').hidden = !sched; $('schedCredit').hidden = !sched;
   $('pastTog').hidden = filter.day !== 0;
 
-  let shown = all.filter(m => (!filter.apt || m.apt === filter.apt) && (!filter.dir || m.dir === filter.dir));
+  let shown = sched ? all.filter(m => (!filter.apt || m.apt === filter.apt) && (!filter.dir || m.dir === filter.dir)) : [];
   const hiddenPast = filter.day === 0 && !filter.past ? shown.filter(m => m.past).length : 0;
   if (hiddenPast) shown = shown.filter(m => !m.past);
   $('boardTitle').firstChild.nodeValue = `${filter.apt || 'SoCal'} ${filter.dir === 'arr' ? 'arrivals' : filter.dir === 'dep' ? 'departures' : 'board'} · ${filter.day === 0 ? 'today' : 'tomorrow'} `;
@@ -355,9 +484,10 @@ function render(){
       $('emptyText').textContent = hiddenPast ? 'Turn on "Show earlier flights" to see the ones that already came through.' : 'Try another airport or clear a filter. The full roster is below.'; }
   }
 
-  const onBoard = new Set(shown.map(m => m.l.reg));
+  const onBoard = new Set([...shown.map(m => m.l.reg), ...liveShown.map(x => x.l.reg)]);
   const F = ROSTER.filter(l => !onBoard.has(l.reg) && passes(l) && matchesQuery(l, flightsFor(l.reg, date)));
   $('fleetCount').textContent = `${F.length} aircraft`;
+  F.sort((a, b) => (LIVE?.aircraft?.some(x => x.reg === b.reg) ? 1 : 0) - (LIVE?.aircraft?.some(x => x.reg === a.reg) ? 1 : 0));
   mount($('fleetGrid'), F.map(l => rosterCard(l, flightsFor(l.reg, date), !!BOARD?.checked?.[date])).join(''));
 }
 
@@ -384,14 +514,17 @@ function buildControls(){
 
 function setFeed(kind, text){ $('feedDot').className = 'dot' + (kind ? ' ' + kind : ''); $('feedText').textContent = text; }
 async function loadBoard(){
+  try { BOARD = await fetch(BOARD_URL, { cache:'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }); }
+  catch(e){ BOARD = null; }
+  render();
+}
+async function loadLive(){
   try {
-    BOARD = await fetch(BOARD_URL, { cache:'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); });
-    if (BOARD.updated){
-      const u = new Date(BOARD.updated), n = BOARD.next ? new Date(BOARD.next) : null;
-      const day = d => pacificDate(d) === pacificDate() ? '' : ' ' + d.toLocaleDateString('en-US', { timeZone: TZ, weekday:'short' });
-      setFeed('ok', `Schedules checked ${fmtTime(u)}${day(u)}${n ? ` · next check ${fmtTime(n)}${day(n)}` : ''}`);
-    } else setFeed('', 'Schedules not checked yet');
-  } catch(e){ BOARD = null; setFeed('bad', 'Can\'t reach the flight schedule service right now'); }
+    LIVE = await fetch(LIVE_URL, { cache:'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); });
+    if (!LIVE.updated) setFeed('', 'Live check hasn\'t run yet');
+    else if (LIVE.error && LIVE.errorAt && new Date(LIVE.errorAt) > new Date(LIVE.updated)) setFeed('bad', `Live feed down, showing ${agoText(LIVE.updated)}`);
+    else setFeed(Date.now() - new Date(LIVE.updated) < 15*60000 ? 'ok' : '', `Live · checked ${agoText(LIVE.updated)} · ${LIVE.found ?? 0} of ${LIVE.tracked ?? 0} tracked jets seen`);
+  } catch(e){ setFeed('bad', 'Can\'t reach the livery tracker right now'); }
   render();
 }
 
@@ -400,9 +533,10 @@ async function init(){
     const data = await fetch('liveries.json', { cache:'no-cache' }).then(r => r.json());
     ROSTER = data.aircraft; $('rosterDate').textContent = data.updated;
   } catch(e){ setFeed('bad', 'Could not load liveries.json. Make sure it sits next to this page.'); return; }
-  buildControls(); render(); loadBoard();
-  setInterval(loadBoard, 15*60000);                 // pick up the twice-daily refresh without a reload
-  setInterval(() => { if (!document.hidden && filter.day === 0) render(); }, 60000);  // keep "in 20 min" fresh
+  buildControls(); render(); loadLive(); loadBoard();
+  setInterval(() => { if (!document.hidden) loadLive(); }, 60000);   // the Worker refreshes every 5 minutes
+  setInterval(loadBoard, 15*60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLive(); });
 }
 init();
 })();
