@@ -60,7 +60,7 @@ test('what is entered on one device shows up on another, with edits and deletes'
   const a = device({ 'ocs-income-v1': { ...inc(e('1', 100), e('2', 200)), destinations: ['Chase'] }, 'ocs-xanalytics-v1': { days: { '2026-01-01': { all: { impressions: 5 } } }, settings: { goalCents: 9 } }, 'ocs-growth-v1': { months: { '2026-01': { xFollowers: 7, updatedAt: 'a' } } }, 'ocs-deals-v1': { deals: [{ id: 'd', name: 'Acme', updatedAt: 'a' }], posts: [{ id: 'p', updatedAt: 'a' }] } });
   const b = device();
   await a.sync(); await b.sync();
-  for (const k of Object.keys(S.STORES)) assert.deepEqual(S.hash(b.get(k)[Object.keys(b.get(k)).find((x) => ['entries', 'days', 'months', 'deals'].includes(x))]), S.hash(a.get(k)[Object.keys(a.get(k)).find((x) => ['entries', 'days', 'months', 'deals'].includes(x))]));
+  for (const k of ['ocs-income-v1', 'ocs-xanalytics-v1', 'ocs-growth-v1', 'ocs-deals-v1']) assert.deepEqual(S.hash(b.get(k)[Object.keys(b.get(k)).find((x) => ['entries', 'days', 'months', 'deals'].includes(x))]), S.hash(a.get(k)[Object.keys(a.get(k)).find((x) => ['entries', 'days', 'months', 'deals'].includes(x))]));
   assert.deepEqual(b.get('ocs-income-v1').destinations, ['Chase']); assert.equal(b.get('ocs-xanalytics-v1').settings.goalCents, 9);
   const d = b.get('ocs-income-v1'); d.entries = [e('1', 150, '2026-02-01T00:00:00.000Z')]; b.set('ocs-income-v1', d);
   await b.sync(); await a.sync();
@@ -101,4 +101,17 @@ test('a restored backup brings a deleted entry back everywhere', async () => {
 test('large histories go through in parts', async () => {
   const a = device({ 'ocs-income-v1': inc(...Array.from({ length: 2300 }, (_, i) => e('n' + i, i))) }), b = device();
   const r = await a.sync(); assert.equal(r.left, 0); await b.sync(); assert.equal(b.get('ocs-income-v1').entries.length, 2300);
+});
+
+test('newsroom stories reach a new device in a shape the page accepts, and a lost copy never empties HQ', async () => {
+  const story = (id) => ({ id, title: id, deskArticle: 'é"'.repeat(40000), updatedAt: '1' });
+  const a = device({ 'intelHQ-newsroom-v1': { version: 2, stories: [story('s1'), story('s2'), story('s3')], tasks: [{ id: 't1', title: 'x' }], briefings: [], publicationLog: [], reviews: { '2026-01-05': { wins: 'w' } }, candidates: [{ id: 'c' }] } }), b = device();
+  assert.equal((await a.sync()).left, 0); await b.sync();
+  const n = b.get('intelHQ-newsroom-v1');
+  assert.equal(n.stories.length, 3); assert.equal(n.tasks.length, 1); assert.equal(n.reviews['2026-01-05'].wins, 'w'); assert.equal(n.candidates, undefined);
+  a.set('intelHQ-newsroom-v1', { version: 2, stories: [], tasks: [] }); await a.sync(); await b.sync();
+  assert.equal(a.get('intelHQ-newsroom-v1').stories.length, 3); assert.equal(b.get('intelHQ-newsroom-v1').stories.length, 3);
+  const c = a.get('intelHQ-newsroom-v1'); c.stories = c.stories.filter((x) => x.id !== 's2'); a.set('intelHQ-newsroom-v1', c); await a.sync(); await b.sync();
+  assert.deepEqual(b.get('intelHQ-newsroom-v1').stories.map((x) => x.id).sort(), ['s1', 's3']);
+  const only = device({ 'ocs-deals-v1': { deals: [], posts: [] } }); await only.sync(); assert.ok(Array.isArray(only.get('intelHQ-newsroom-v1').tasks));
 });

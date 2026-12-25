@@ -546,8 +546,11 @@ async function loadNWS(){
   ['nws-alerts','wx-alerts'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='<div class="loader">Loading…</div>';});
   try{
     const r=await fetch('https://api.weather.gov/alerts/active?area=CA');
+    if(!r.ok) throw new Error('HTTP '+r.status);
     const d=await r.json();
-    if (window.ocsFeed) window.ocsFeed('nwsAll', d.features||[]);   // Briefing (briefing.js)
+    if(!Array.isArray(d.features)) throw new Error('unexpected answer'); // an error page must never read as "no alerts"
+    markHealth('NWS Alerts', true);
+    if (window.ocsFeed) window.ocsFeed('nwsAll', d.features);   // Briefing (briefing.js)
     const feats=(d.features||[]).filter(f=>{
       const z=f.properties.affectedZones||[];
       return z.some(z=>z.includes('CAZ')&&['040','041','042','043','044','045'].some(n=>z.includes(n)));
@@ -3116,6 +3119,18 @@ function sched(name, fn, ms, runNow = true){
   return task;
 }
 
+// Heavy news feeds wait until a tab that shows them is opened, then refresh like the rest.
+function lazyFeed(name, fn, ms, tabs){
+  const start = () => {
+    if (!tabs.some(t => document.getElementById('panel-'+t)?.classList.contains('active'))) return false;
+    fn(); sched(name, fn, ms, false);
+    return true;
+  };
+  if (start()) return;
+  const watch = new MutationObserver(() => { if (start()) watch.disconnect(); });
+  tabs.forEach(t => { const p = document.getElementById('panel-'+t); if (p) watch.observe(p, { attributes: true, attributeFilter: ['class'] }); });
+}
+
 setInterval(() => {
   if (document.hidden) return;           // pause everything while backgrounded
   const now = Date.now();
@@ -3146,7 +3161,7 @@ renderNewsStreams();
 loadWeather();          sched('Weather',        loadWeather,        10*60*1000, false);
 loadNWS();              sched('NWS Alerts',     loadNWS,             5*60*1000, false);
 loadLocalNews();        sched('Local News',     loadLocalNews,      10*60*1000, false);
-loadNewsColumns();      sched('News Columns',   loadNewsColumns,    15*60*1000, false);
+lazyFeed('News Columns',  loadNewsColumns,  15*60*1000, ['news','newsroom']);
 setTimeout(fetchAIDigest, 6000); // stagger initial network requests
                         sched('AI Digest',      fetchAIDigest,     8*60*60*1000, false);
 loadQuakes();loadFires();loadFEMA();
@@ -3155,7 +3170,7 @@ loadQuakes();loadFires();loadFEMA();
 loadTicker();           sched('News Ticker',    loadTicker,         10*60*1000, false);
 loadMarketTicker();     sched('Markets',        loadMarketTicker,       60*1000, false);
 loadAirports();         sched('Airports',       loadAirports,        5*60*1000, false);
-loadElectionNews();     sched('Election News',  loadElectionNews,   15*60*1000, false);
+lazyFeed('Election News', loadElectionNews, 15*60*1000, ['elections','newsroom']);
 loadPotusSchedule();    sched('POTUS Schedule', loadPotusSchedule,  30*60*1000, false);
                         sched('Defense News',   loadMilitaryNews,   15*60*1000, false);
                         // Once, and only while the Military tab is showing (it was scheduled

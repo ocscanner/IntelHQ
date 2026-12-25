@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../income/page.css?v=1">
-<link rel="stylesheet" href="deals.css?v=1">
+<link rel="stylesheet" href="deals.css?v=2">
 </head>
 <body>
 <div class="wrap">
@@ -22,7 +22,7 @@
     <div class="brand"><div class="eyebrow">OC Scanner · IntelHQ</div><h1>Brand Deals</h1></div>
     <div class="actions">
       <button class="primary" id="add-deal" type="button">+ Add deal</button>
-      <button id="add-post" type="button">+ Log post</button>
+      <button id="add-post" type="button">+ Add post</button>
       <button id="export" type="button">⇩ Export CSV</button>
     </div>
   </header>
@@ -31,7 +31,9 @@
   <div class="kpis" id="kpis"></div>
   <nav class="views" role="tablist" aria-label="Brand deal views">
     <button role="tab" data-view="deals" aria-selected="true">Deals</button>
+    <button role="tab" data-view="schedule" aria-selected="false">Schedule <span id="late-badge" class="count" hidden></span></button>
     <button role="tab" data-view="month" aria-selected="false">This month</button>
+    <button role="tab" data-view="results" aria-selected="false">Results</button>
     <button role="tab" data-view="posts" aria-selected="false">Post log</button>
   </nav>
 
@@ -43,7 +45,15 @@
     </div>
     <div class="sheet scroll" id="deals"></div>
   </section>
+  <section id="view-schedule" role="tabpanel" hidden>
+    <div class="sheetbar"><button type="button" class="primary" id="plan">Plan posts</button><span class="muted">Late and due-today posts also show on the Briefing.</span></div>
+    <div id="schedule"></div>
+  </section>
   <section id="view-month" role="tabpanel" hidden><div class="card"><h2 id="month-title">This month</h2><div class="scroll" id="month"></div></div></section>
+  <section id="view-results" role="tabpanel" hidden>
+    <div class="filters"><label>Deal<select id="res-deal"></select></label><label>Dates<select id="res-range"><option value="this-month">This month</option><option value="last-month">Last month</option><option value="90">Last 90 days</option><option value="all">All time</option></select></label></div>
+    <div id="results"></div>
+  </section>
   <section id="view-posts" role="tabpanel" hidden>
     <div class="sheetbar"><span class="muted">Tap a cell to edit it. Only posts marked as counting are taken off what you owe.</span></div>
     <div class="sheet scroll" id="posts"></div>
@@ -57,6 +67,21 @@
     <div class="df"><button type="button" class="danger" id="del" hidden>Delete</button><span style="flex:1"></span><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
   </form>
 </dialog>
+<dialog id="dlg-plan" aria-labelledby="plan-title">
+  <form method="dialog" id="plan-form" novalidate>
+    <div class="dh"><h2 id="plan-title">Plan posts</h2><button type="button" class="small" data-close aria-label="Close">✕</button></div>
+    <div class="db"><ul class="errors" id="plan-errors" hidden></ul>
+      <div class="form"><label>Deal<select name="deal"></select></label><label>Month<select name="month"></select></label><label>How many posts<input name="n" inputmode="numeric" autocomplete="off"></label>
+        <label>Platform<select name="platform"></select></label><label>Format<select name="format"></select></label><label>Post by (time)<input type="time" name="time" value="17:00"></label></div>
+      <p class="muted" id="plan-preview" style="margin:0"></p></div>
+    <div class="df"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Add to schedule</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-recap" aria-labelledby="recap-title">
+  <div class="dh"><h2 id="recap-title">Sponsor update</h2><button type="button" class="small" data-close aria-label="Close">✕</button></div>
+  <div class="db"><p class="muted" id="recap-note" style="margin:0"></p><textarea id="recap-text" aria-label="Update text" style="min-height:46vh"></textarea></div>
+  <div class="df"><span id="recap-state" class="muted" role="status" style="align-self:center"></span><button type="button" data-close>Close</button><button type="button" class="primary" id="recap-copy">Copy</button></div>
+</dialog>
 <dialog id="dlg-pay" aria-labelledby="pay-title">
   <form method="dialog" id="pay-form" novalidate>
     <div class="dh"><h2 id="pay-title">Log payment</h2><button type="button" class="small" data-close aria-label="Close">✕</button></div>
@@ -66,8 +91,8 @@
   </form>
 </dialog>
 <script src="../income/income-core.js?v=1"></script>
-<script src="../income/hq-sync.js?v=1"></script>
-<script src="deals-core.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="../income/hq-sync.js?v=2"></script>
+<script src="deals-core.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

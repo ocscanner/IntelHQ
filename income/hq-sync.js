@@ -1,4 +1,4 @@
-// OC Scanner IntelHQ — keeps Income, X analytics, Growth and Brand Deals saved in HQ's private database.
+// OC Scanner IntelHQ — keeps Income, X analytics, Growth, Brand Deals and Newsroom saved in HQ's private database.
 //
 // The pages keep working on localStorage, so they are instant and survive a dropped connection. This file
 // compares that copy with what HQ last had, sends what changed and brings in what other devices changed.
@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const STATE = 'ocs-hqsync-v1';
-  const CHUNK = 200, CHUNK_BYTES = 900000, MAX_RECORD = 40000, ID = /^[\w.:-]{1,120}$/; // same limits as hq-worker.js
+  const CHUNK = 200, CHUNK_BYTES = 400000, MAX_RECORD = 300000, ID = /^[\w.:-]{1,120}$/; // same limits as hq-worker.js
 
   // ── What is stored where ────────────────────────────────────────────────
   const listOf = (field, kind) => ({
@@ -40,7 +40,12 @@
     'ocs-xanalytics-v1': { x_day: mapOf('days', 'x_day'), 'x_meta:settings': metaOf('settings', 'x_meta', (a, b) => Object.assign({}, a, b)) },
     'ocs-growth-v1': { growth: mapOf('months', 'growth') },
     'ocs-deals-v1': { deal: listOf('deals', 'deal'), deal_post: listOf('posts', 'deal_post') },
+    // The discovery inbox, focus note and current selection stay on each device.
+    'intelHQ-newsroom-v1': { nr_story: listOf('stories', 'nr_story'), nr_task: listOf('tasks', 'nr_task'), nr_briefing: listOf('briefings', 'nr_briefing'),
+      nr_log: listOf('publicationLog', 'nr_log'), nr_review: mapOf('reviews', 'nr_review') },
   };
+  // What a page needs to find in an otherwise empty store (newsroom.js discards one without these lists).
+  const BLANK = { 'intelHQ-newsroom-v1': () => ({ version: 2, stories: [], tasks: [] }) };
   const handler = (kind, id) => {
     for (const [key, parts] of Object.entries(STORES)) {
       const p = parts[kind] || parts[kind + ':' + id];
@@ -71,10 +76,12 @@
       const stores = {}, records = new Map();
       for (const [key, parts] of Object.entries(STORES)) {
         const raw = storage.getItem(key);
-        if (raw === null) {
+        // Newsroom starts over with an empty workspace when it can't read its own copy. That is a lost copy, not a cleared desk.
+        const lost = key === 'intelHQ-newsroom-v1' && raw !== null && !((JSON.parse(raw) || {}).stories || []).length && Object.keys(state.base).filter((k) => k.startsWith('nr_story|')).length > 2;
+        if (raw === null || lost) {
           // This browser's copy was cleared. Forget what it had and take HQ's copy again.
           for (const k of Object.keys(state.base)) { const [kind, id] = split(k); const h = handler(kind, id); if (h && h.key === key) { delete state.base[k]; state.cursor = 0; } }
-          continue;
+          if (!lost) continue;
         }
         const d = JSON.parse(raw);
         if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('saved data on this device is unreadable');
@@ -111,7 +118,7 @@
           const keepMine = rec.data === null || (a || b ? a > b : known);
           if (keepMine) { state.base[k] = 'behind'; continue; } // sent in the next step
         }
-        const d = stores[h.key] || (stores[h.key] = { version: 1 });
+        const d = stores[h.key] || (stores[h.key] = BLANK[h.key] ? BLANK[h.key]() : { version: 1 });
         h.part.put(d, rec.id, rec.data);
         // The same bank or payout row imported on two devices: keep HQ's copy only.
         const twin = rec.data && rec.kind === 'income' && prints.get(rec.data.fingerprint);

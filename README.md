@@ -22,7 +22,7 @@ shows it in a frame; **Full screen** opens it on its own. Every feed is public, 
 
 ## Newsroom workflow
 
-The Newsroom module adds a private, device-local editorial workspace alongside
+The Newsroom module adds a private editorial workspace, saved to HQ, alongside
 the existing live monitoring tools:
 
 - Quick-capture story queue with desk, priority, verification, and pipeline states
@@ -42,7 +42,8 @@ the existing live monitoring tools:
 - Permanent publication IDs and a timestamped audit log
 - JSON backup and restore
 
-Newsroom records are stored in the current browser's `localStorage`. Use the
+Newsroom stories, tasks, briefings and weekly reviews are saved to HQ's private database (see
+[`income/README.md`](income/README.md)); the discovery inbox stays on each device. For an extra copy, use the
 **Backup** action regularly, especially before clearing browser data or moving
 to another device.
 

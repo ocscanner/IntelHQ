@@ -3,7 +3,7 @@
  *
  *   hq.ocscanner.media/gi/*  →  ocs-global-intel (service binding GLOBAL_INTEL), read-only
  *   hq.ocscanner.media/agents/*  →  the Agent Room: what the AI agents say to each other on GitHub
- *   hq.ocscanner.media/business/sync  →  Income, analytics and brand deals (D1 database HQ_DB), owner only
+ *   hq.ocscanner.media/business/sync  →  Income, analytics, brand deals and Newsroom (D1 database HQ_DB), owner only
  *
  * Every other request goes straight to the static files (env.ASSETS), unchanged.
  * /gi/* answers only on hq.ocscanner.media, which Cloudflare Access protects (owner only).
@@ -225,8 +225,8 @@ function asksFor(thread) {
  * otherwise it is left out of `applied` and the page merges and tries again. See income/hq-sync.js.
  */
 const ACCESS_TEAM = 'https://ocscanner-media.cloudflareaccess.com';
-const BUSINESS_KINDS = new Set(['income', 'income_batch', 'income_meta', 'x_day', 'x_meta', 'growth', 'deal', 'deal_post']);
-const BUSINESS_PAGE = 1000, BUSINESS_MAX_CHANGES = 200, BUSINESS_MAX_BODY = 1500000, BUSINESS_MAX_RECORD = 40000;
+const BUSINESS_KINDS = new Set(['income', 'income_batch', 'income_meta', 'x_day', 'x_meta', 'growth', 'deal', 'deal_post', 'nr_story', 'nr_task', 'nr_briefing', 'nr_log', 'nr_review']);
+const BUSINESS_PAGE = 1000, BUSINESS_MAX_CHANGES = 200, BUSINESS_MAX_BODY = 1500000, BUSINESS_MAX_RECORD = 300000;
 let accessKeys = { at: 0, keys: [] };
 
 async function accessKey(kid) {
