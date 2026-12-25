@@ -65,6 +65,7 @@
       const next = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, next);
       storedWorkspace = next;
+      if (window.HQSync) window.HQSync.queue();
     } catch (error) {
       console.warn('[Newsroom] Could not save workspace:', error);
       setText('nr-copy-state', 'Workspace could not be saved. Export a backup before leaving.');
@@ -852,9 +853,9 @@
       window.setNewsroomView('distribution');
     } else if (action === 'review' || (story.status === 'review' && !previous)) {
       window.setNewsroomView('reviews');
-      setText('nr-review-feedback', 'Story saved for review on this device.');
+      setText('nr-review-feedback', 'Story saved for review.');
     } else {
-      feedback('Saved on this device.');
+      feedback('Saved.');
     }
   }
 
@@ -1965,7 +1966,7 @@
         const parsed = JSON.parse(reader.result);
         const incoming = parsed.data || parsed;
         if (!incoming || !Array.isArray(incoming.stories) || !Array.isArray(incoming.tasks)) throw new Error('Invalid IntelHQ backup');
-        if (!window.confirm('Replace this device\'s newsroom workspace with the selected backup?')) return;
+        if (!window.confirm('Replace the newsroom workspace, on HQ and all your devices, with the selected backup?')) return;
         state = normalizeState(incoming);
         saveState();
         renderAll();
@@ -2036,6 +2037,17 @@
     document.getElementById('nr-task-date').value = new Date().toISOString().slice(0, 10);
     renderAll();
   };
+
+  // Another device or tab saved something. Take it in, but never redraw a form he may be typing in;
+  // those refresh the next time the Newsroom is opened.
+  if (window.addEventListener) window.addEventListener('storage', event => {
+    if (event.key !== STORAGE_KEY) return;
+    state = loadState();
+    if (!initialized) return;
+    if (document.getElementById('panel-newsroom')?.classList.contains('active')) {
+      renderOverview(); renderStoryQueue(); renderDeskStories(); renderReviewQueue(); renderNewsroomMetrics();
+    } else renderAll();
+  });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.initNewsroom);
   else window.initNewsroom();

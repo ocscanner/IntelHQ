@@ -1,5 +1,5 @@
 // OC Scanner IntelHQ — X analytics view on the Income page. Math in x-core.js.
-// X analytics days are kept in this browser (localStorage KEY), like the rest of Income, and go into the
+// X analytics days are kept like the rest of Income (localStorage KEY, saved to HQ by hq-sync.js) and go into the
 // Income backup file. X payouts come from the Income entries (source "X ad revenue share").
 (function () {
   'use strict';
@@ -29,7 +29,7 @@
   }
   let data = load();
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(data)); return true; }
+    try { localStorage.setItem(KEY, JSON.stringify(data)); if (window.HQSync) window.HQSync.queue(); return true; }
     catch (e) { msg('Couldn’t save on this device: ' + e.message + '.'); return false; }
   }
   function msg(text) { const el = $('#xa-msg'); if (!text) { el.hidden = true; return; } el.textContent = text; el.hidden = false; }

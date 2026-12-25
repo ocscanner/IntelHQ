@@ -9,6 +9,8 @@ elections/data/src
 liveries/worker
 workers
 income/test
+deals/test
+hq-db
 test
 hq-worker.js
 worker.js

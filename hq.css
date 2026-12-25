@@ -343,3 +343,15 @@ body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradie
   #sg,#av-sg{grid-template-columns:1fr}
   .news-cols{grid-template-columns:1fr}
 }
+
+/* Phone: one status line and one title line, so the Briefing starts near the top. */
+@media(max-width:640px){
+  .sb-extra{display:none!important}
+  #sb{padding:6px 12px;min-height:0;flex-wrap:nowrap;overflow:hidden}
+  #sb .val{font-size:.85rem;white-space:nowrap} #sb .sdiv{display:none}
+  #hdr{padding:8px 12px;flex-wrap:nowrap;gap:8px}
+  #hdr .logo-area{gap:10px;min-width:0} #hdr .logo-badge{width:38px;height:38px} #hdr .logo-text .sub{display:none}
+  #hdr .logo-text h1{font-size:1.1rem;white-space:nowrap}
+  #hdr .hlinks a{display:none} #hdr .hlinks .hl{min-width:44px;min-height:40px;justify-content:center}
+  #global-market{display:none}
+}

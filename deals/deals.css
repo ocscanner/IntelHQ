@@ -1,0 +1,29 @@
+/* Brand Deals grid. Shared page styles come from income/page.css. */
+.sheetbar{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:.92rem}
+.sheet{border:1px solid var(--line-2);border-radius:8px;background:var(--panel);max-height:72vh;overflow:auto}
+.sheet table{border-collapse:separate;border-spacing:0;font-size:.95rem;min-width:100%}
+.sheet th{position:sticky;top:0;z-index:2;background:var(--panel-2);color:var(--fg-2);font-family:var(--f-body);font-weight:600;font-size:.88rem;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line-2);border-right:1px solid var(--line);white-space:nowrap}
+.sheet td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;vertical-align:top;min-width:120px;height:44px}
+.sheet td.wide{min-width:240px}
+.sheet td:first-child,.sheet th:first-child{position:sticky;left:0;z-index:1;background:var(--panel);min-width:150px;max-width:210px}
+.sheet th:first-child{z-index:3;background:var(--panel-2)}
+.cell{display:block;width:100%;min-height:43px;padding:9px 10px;border:0;border-radius:0;background:none;color:var(--fg);font:500 .95rem/1.35 var(--f-body);letter-spacing:0;text-align:left;white-space:normal;cursor:cell}
+.cell:hover{background:var(--chip-bg)} .cell:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cell.num{font-family:var(--f-data);text-align:right} .cell .clip{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cell.late{color:var(--warn)} .cell.name{font-weight:700;cursor:pointer;color:var(--accent)}
+.sheet td>input,.sheet td>select,.sheet td>textarea{width:100%;min-height:43px;border:2px solid var(--accent);border-radius:0;margin:0}
+.sheet td>textarea{min-width:260px;min-height:130px} .sheet td>input[type=checkbox]{width:22px;height:22px;min-height:0;margin:10px;accent-color:var(--accent)}
+.sheet td.bad>*{border-color:var(--crit)}
+.stage{display:inline-block;font:600 .84rem/1 var(--f-body);padding:5px 8px;border-radius:5px;background:var(--chip-bg);color:var(--fg-2)}
+.stage.signed{background:var(--live);color:#04120b} html[data-theme="light"] .stage.signed{color:#fff}
+.stage.talks{background:var(--accent);color:#04121c} html[data-theme="light"] .stage.talks{color:#fff}
+.meter{display:block;height:8px;border-radius:4px;background:var(--panel-2);overflow:hidden;min-width:110px;margin-top:5px}.meter i{display:block;height:100%;background:var(--live)}
+.count{display:inline-block;min-width:20px;padding:3px 6px;border-radius:10px;background:var(--crit);color:#fff;font-size:.8rem;line-height:1;text-align:center;margin-left:4px}
+.due-h{margin:18px 0 8px;font-family:var(--f-display);font-size:1.1rem} .due-h:first-child{margin-top:4px} .due-h.late{color:var(--crit)}
+.due{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:8px}
+.due .when{font-family:var(--f-data);min-width:112px} .due .what{flex:1 1 200px;min-width:0;overflow-wrap:anywhere} .due .actions{width:auto}
+.res{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:8px}
+.res-top{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:10px} .res-top .what{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.nums{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px} .nums input{font-family:var(--f-data);width:100%;padding:8px}
+.open-link{display:inline-flex;align-items:center;min-height:43px;padding:0 10px;font-weight:600}
+@media(max-width:760px){.nums{grid-template-columns:repeat(3,minmax(0,1fr))}}

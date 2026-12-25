@@ -65,7 +65,8 @@
       ['space', 'Space'], ['military', 'Military'], ['osint', 'OSINT'], ['intel', 'Intel'], ['heldops', 'Held: Protective Ops']] },
     { group: 'news', label: 'News & Weather', icon: 'paper', items: [
       ['news', 'Live News'], ['weather', 'Weather'], ['liveries', 'Special Liveries']] },
-    { key: 'income', label: 'Income', icon: 'dollar' },
+    { key: 'income', label: 'Income & Analytics', icon: 'dollar' },
+    { key: 'deals', label: 'Brand Deals', icon: 'doc', badge: 'deals' },
     { key: 'aiops', label: 'AI Ops', icon: 'pulse' },
     { key: 'status', label: 'Status', icon: 'pulse', badge: 'failing' },
   ];
@@ -203,6 +204,7 @@
     set('#sidenav [data-badge="review"], #sidenav [data-badge-for="newsroom:reviews"]', review, 'amber');
     set('#sidenav [data-badge="failing"], #sidenav [data-badge-for="status"]', failing, 'red');
     set('#sidenav [data-badge="nws"]', nws, 'red');
+    set('#sidenav [data-badge="deals"]', sponsorReminders().reduce((t, r) => t + r.count, 0), 'red');
     set('#sidenav [data-badge="agents"]', window.agentRoomWaiting || 0, 'amber');
     const storm = B.storm ? B.storm.status : null;
     document.querySelectorAll('#sidenav [data-badge-for="storm"]').forEach((b) => {
@@ -363,8 +365,23 @@
 
   // ── What needs you ────────────────────────────────────────────────────────
   const whenText = (p) => (window.WxCard ? window.WxCard.timingText(p) : (p.ends || p.expires ? 'until ' + dayClock(p.ends || p.expires) : ''));
+  // Can the weather alert feed be trusted right now? Without it, "no alerts" means nothing.
+  function alertsKnown() {
+    try { const h = SRC_HEALTH['NWS Alerts']; return !h ? 'loading' : h.ok === false || Date.now() - h.lastSuccess > 20 * 60e3 ? 'down' : 'ok'; } catch (e) { return 'loading'; } // eslint-disable-line no-undef
+  }
+  function sponsorReminders() {
+    const D = window.DealsCore, C = window.IncomeCore, d = store.get('ocs-deals-v1', null);
+    if (!D || !C || !d || !Array.isArray(d.deals)) return [];
+    try {
+      const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Los_Angeles' });
+      return D.reminders(d.deals, d.posts || [], ((store.get('ocs-income-v1', {}) || {}).entries || []).map(C.normalizeEntry), C.todayPacific(), time);
+    } catch (e) { return []; }
+  }
+
   function buildActions() {
     const out = [];
+    if (alertsKnown() === 'down') out.push({ key: 'nws-down:' + Math.floor(Date.now() / 36e5), tone: 'amber', title: 'Weather alerts are not loading', detail: 'HQ can’t tell whether Orange County has an active alert. Check weather.gov.', buttons: [['link:https://www.weather.gov/sgx/', 'Open weather.gov', true], ['go:status', 'Status']] });
+    for (const r of sponsorReminders()) out.push({ key: `deal:${r.key}:${r.ids.join(',')}:${new Date().toDateString()}`, tone: r.tone, title: r.title, detail: r.detail, buttons: [['go:deals', 'Brand Deals', true]] });
     for (const f of ocAlerts()) {
       const p = f.properties;
       const crit = isCritAlert(p);
@@ -608,7 +625,7 @@
     const tl = buildTimeline();
     const urgent = actions.filter((a) => a.tone === 'red').length;
     const routine = actions.length - urgent;
-    const pill = urgent ? ['NEEDS ATTENTION', 'red'] : actions.some((a) => a.tone === 'amber') ? ['CHECK IN', 'amber'] : ['ALL CLEAR', 'green'];
+    const pill = urgent ? ['NEEDS ATTENTION', 'red'] : actions.some((a) => a.tone === 'amber') ? ['CHECK IN', 'amber'] : alertsKnown() === 'ok' ? ['ALL CLEAR', 'green'] : alertsKnown() === 'down' ? ['ALERTS UNAVAILABLE', 'amber'] : ['CHECKING…', 'blue'];
     const s = B.storm, wx = B.wx;
     const alerts = ocAlerts();
     const fires = B.fires;
@@ -657,7 +674,7 @@
           <section class="bf-card">
             <div class="bf-ch"><h3>Conditions · OC</h3><button type="button" class="bf-link" data-act="go:storm">Storm Index →</button></div>
             <div class="bf-tiles">
-              <button type="button" class="bf-tile" data-act="go:weather"><span class="k">NWS</span><span class="v" style="color:${alerts.length ? TONE[alerts.some((f) => isCritAlert(f.properties)) ? 'red' : 'amber'] : TONE.green}">${B.nwsAll === null ? '…' : alerts.length ? esc(alerts[0].properties.event) + (alerts.length > 1 ? ' +' + (alerts.length - 1) : '') : 'None active'}</span></button>
+              <button type="button" class="bf-tile" data-act="go:weather"><span class="k">NWS</span><span class="v" style="color:${alerts.length ? TONE[alerts.some((f) => isCritAlert(f.properties)) ? 'red' : 'amber'] : alertsKnown() === 'ok' ? TONE.green : TONE.amber}">${alertsKnown() === 'down' && !alerts.length ? 'Unavailable' : B.nwsAll === null ? '…' : alerts.length ? esc(alerts[0].properties.event) + (alerts.length > 1 ? ' +' + (alerts.length - 1) : '') : 'None active'}</span></button>
               <button type="button" class="bf-tile" data-act="go:storm"><span class="k">Storm Index</span><span class="v" style="color:${s ? TONE[s.status === 'crit' ? 'red' : s.status === 'warn' ? 'amber' : 'green'] : 'inherit'}">${s ? (s.status === 'crit' ? 'Critical' : s.status === 'warn' ? 'Elevated' : 'Normal') : '…'}</span></button>
               <button type="button" class="bf-tile" data-act="go:firecams"><span class="k">Fires · SoCal</span><span class="v" style="color:${fires && fires.length ? TONE.amber : TONE.green}">${fires === null ? '…' : fires.length ? fires.length + ' active' : 'None'}</span></button>
               <button type="button" class="bf-tile" data-act="go:weather"><span class="k">KSNA</span><span class="v">${wx && wx.ok ? `${fmt(wx.temp)}°F · ${fmt(wx.wind)}${wx.gust ? 'g' + fmt(wx.gust) : ''} mph · ${fmt(wx.rh)}%` : '…'}</span></button>
@@ -700,6 +717,7 @@
     const b = ev.target.closest('#panel-briefing [data-act]');
     if (!b) return;
     const act = b.dataset.act;
+    if (act.startsWith('link:')) { window.open(act.slice(5), '_blank', 'noopener'); return; }
     if (act.startsWith('go:')) { const k = act.slice(3); if (k.startsWith('newsroom:')) window.__nrView = k.split(':')[1]; go(k); return; }
     if (act === 'newstory') { go('newsroom:overview'); if (typeof window.focusNewsroomCapture === 'function') window.focusNewsroomCapture(); return; }
     if (act === 'seen') { lastCheck = new Date().toISOString(); lastCheckKnown = true; store.set('ocs-briefing-lastcheck', lastCheck); render(); return; }
@@ -720,6 +738,9 @@
     if (pid !== 'briefing') rememberCheck();
     if (pid === 'briefing') refreshData();
   };
+
+  // Another device or tab changed deals, income or stories.
+  window.addEventListener('storage', (e) => { if (['ocs-deals-v1', 'ocs-income-v1', 'intelHQ-newsroom-v1'].includes(e.key)) { refreshBadges(); render(); } });
 
   // ── Start ─────────────────────────────────────────────────────────────────
   function init() {
