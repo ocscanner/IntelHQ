@@ -6,18 +6,21 @@
     "enabled": true
   },
   // Static files are served as before. hq-worker.js handles /gi/* (Global Intelligence), /ops/digest
-  // and /agents/* (Agent Room; needs the Worker secret AGENT_ROOM_GITHUB_TOKEN).
+  // and /agents/* (Agent Room; needs the Worker secret AGENT_ROOM_GITHUB_TOKEN)
+  // and /business/* (Income, analytics, brand deals).
   "main": "hq-worker.js",
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/gi/*", "/ops/digest", "/agents/*"]
+    "run_worker_first": ["/gi/*", "/ops/digest", "/agents/*", "/business/*"]
   },
   // Global Intelligence (workers/ocs-global-intel). Deploy that Worker before this one.
   "services": [
     { "binding": "GLOBAL_INTEL", "service": "ocs-global-intel" }
   ],
   "kv_namespaces": [{ "binding": "DIGEST_KV", "id": "f095fba0832344e8826d8f33f22f212e" }],
+  // Income, analytics and brand deals (hq-db/schema.sql). Reached only through /business/sync.
+  "d1_databases": [{ "binding": "HQ_DB", "database_name": "hq-business", "database_id": "1099e281-67da-4745-81d7-3b93cbf6f7cd" }],
   "compatibility_flags": [
     "nodejs_compat"
   ]

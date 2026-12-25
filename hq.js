@@ -2936,8 +2936,8 @@ function activateTab(pid){
     const sf = document.getElementById('storm-frame');
     if (sf && !sf.src) sf.src = sf.dataset.src;
   }
-  if (pid === 'income') {
-    const inf = document.getElementById('income-frame');
+  if (pid === 'income' || pid === 'deals') {
+    const inf = document.getElementById(pid + '-frame');
     if (inf && !inf.src) inf.src = inf.dataset.src;
   }
   if (pid === 'liveries') {
@@ -2987,12 +2987,12 @@ document.querySelectorAll('.ntab').forEach(t=>{
 const TAB_GROUP = {
   briefing:'briefing',
   newsroom:'desk',
-  streams:'ops', traffic:'ops', radar:'ops', firecams:'ops', storm:'ops',
-  space:'intel', military:'intel', osint:'intel', intel:'intel',
-  news:'news', weather:'news',
+  streams:'ops', traffic:'ops', radar:'ops', firecams:'ops', storm:'ops', global:'ops',
+  space:'intel', military:'intel', osint:'intel', intel:'intel', heldops:'intel',
+  news:'news', weather:'news', liveries:'news',
   elections:'elections',
   status:'system', aiops:'system', agents:'system',
-  income:'business',
+  income:'business', deals:'business',
 };
 function toggleGroup(g){
   const grp = document.querySelector(`.ngroup[data-g="${g}"]`);
@@ -3033,7 +3033,7 @@ function syncGroupNav(pid){
 // Open the tab specified in the URL hash (from portal quick-launch links)
 function openHashTab(){
   const hash = (location.hash || '').replace('#','');
-  const valid = ['briefing','liveries','newsroom','streams','news','traffic','radar','space','military','elections','weather','firecams','storm','global','heldops','osint','intel','status','aiops','agents','income'];
+  const valid = ['briefing','liveries','newsroom','streams','news','traffic','radar','space','military','elections','weather','firecams','storm','global','heldops','osint','intel','status','aiops','agents','income','deals'];
   if (valid.includes(hash)) activateTab(hash);
 }
 window.addEventListener('hashchange', openHashTab);

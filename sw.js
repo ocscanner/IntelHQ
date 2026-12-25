@@ -1,6 +1,6 @@
 // OC Scanner · Intel HQ — Service Worker
 // Bump CACHE_VERSION any time you deploy updates to force a cache refresh
-const CACHE_VERSION = 'inthq-v32-liveries-10min';
+const CACHE_VERSION = 'inthq-v33-business';
 
 // Paths are relative to this file, so the same code works at hq.ocscanner.media/
 // and at the old ocscanner.github.io/IntelHQ/ address.
@@ -73,7 +73,7 @@ self.addEventListener('fetch', event => {
   if (liveDataHosts.some(h => url.hostname.includes(h))) return;
 
   // Global Intelligence data (hq's /gi/ route) is live: never cached, never answered from cache
-  if (url.origin === self.location.origin && (url.pathname.startsWith('/gi/') || url.pathname.startsWith('/ops/') || url.pathname.startsWith('/agents/'))) return;
+  if (url.origin === self.location.origin && (url.pathname.startsWith('/gi/') || url.pathname.startsWith('/ops/') || url.pathname.startsWith('/agents/') || url.pathname.startsWith('/business/'))) return;
 
   // The page's sign-in check (hq.css?signin=…) must reach the network untouched and is never cached
   if (url.origin === self.location.origin && url.searchParams.has('signin')) return;

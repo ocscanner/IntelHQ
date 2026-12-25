@@ -1,11 +1,11 @@
 name: Income tests
 
-# Runs the Income page's math tests (income/income-core.js) whenever the income folder changes.
+# Runs the Income, Brand Deals and HQ database tests whenever the income folder changes.
 on:
   push:
-    paths: ['income/**', '.github/workflows/income-tests.yml']
+    paths: ['income/**', 'deals/**', 'hq-db/**', 'hq-worker.js', '.github/workflows/income-tests.yml']
   pull_request:
-    paths: ['income/**']
+    paths: ['income/**', 'deals/**', 'hq-db/**', 'hq-worker.js']
   workflow_dispatch:
 
 permissions:
@@ -19,4 +19,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test income/test/*.test.js
+      - run: node --test income/test/*.test.js deals/test/*.test.js test/business.test.mjs

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- This page can only talk to HQ itself (connect-src 'self'): income/hq-sync.js saves through /business/sync. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Brand Deals — OC Scanner IntelHQ</title>
+<link rel="icon" href="../assets/oc-scanner-logo.png">
+<script src="../income/theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../income/page.css?v=1">
+<link rel="stylesheet" href="deals.css?v=1">
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <div class="brand"><div class="eyebrow">OC Scanner · IntelHQ</div><h1>Brand Deals</h1></div>
+    <div class="actions">
+      <button class="primary" id="add-deal" type="button">+ Add deal</button>
+      <button id="add-post" type="button">+ Log post</button>
+      <button id="export" type="button">⇩ Export CSV</button>
+    </div>
+  </header>
+  <div class="syncbar"><span id="sync-status" role="status"></span><button type="button" class="small" id="sync-now" hidden>Try again</button></div>
+  <p class="note warn" id="storage-error" hidden></p>
+  <div class="kpis" id="kpis"></div>
+  <nav class="views" role="tablist" aria-label="Brand deal views">
+    <button role="tab" data-view="deals" aria-selected="true">Deals</button>
+    <button role="tab" data-view="month" aria-selected="false">This month</button>
+    <button role="tab" data-view="posts" aria-selected="false">Post log</button>
+  </nav>
+
+  <section id="view-deals" role="tabpanel">
+    <div class="sheetbar">
+      <button type="button" class="chip" id="all-cols" aria-pressed="false">All columns</button>
+      <button type="button" class="chip" id="show-closed" aria-pressed="false">Show paused and closed</button>
+      <span class="muted">Tap a cell to edit it. Tap a deal’s name to see everything about it.</span>
+    </div>
+    <div class="sheet scroll" id="deals"></div>
+  </section>
+  <section id="view-month" role="tabpanel" hidden><div class="card"><h2 id="month-title">This month</h2><div class="scroll" id="month"></div></div></section>
+  <section id="view-posts" role="tabpanel" hidden>
+    <div class="sheetbar"><span class="muted">Tap a cell to edit it. Only posts marked as counting are taken off what you owe.</span></div>
+    <div class="sheet scroll" id="posts"></div>
+  </section>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <form method="dialog" id="form" novalidate>
+    <div class="dh"><h2 id="dlg-title"></h2><button type="button" class="small" data-close aria-label="Close">✕</button></div>
+    <div class="db"><ul class="errors" id="form-errors" hidden></ul><div class="form" id="fields"></div></div>
+    <div class="df"><button type="button" class="danger" id="del" hidden>Delete</button><span style="flex:1"></span><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-pay" aria-labelledby="pay-title">
+  <form method="dialog" id="pay-form" novalidate>
+    <div class="dh"><h2 id="pay-title">Log payment</h2><button type="button" class="small" data-close aria-label="Close">✕</button></div>
+    <div class="db"><p class="muted" style="margin:0">This adds a sponsorship entry to Income, so it counts in your totals there.</p><ul class="errors" id="pay-errors" hidden></ul>
+      <div class="form"><label>Date received<input type="date" name="date" required></label><label>Amount before fees<input name="gross" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><label>Fees<input name="fee" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><label>Paid to<input name="destination" maxlength="60" autocomplete="off"><span class="hint">A nickname, never an account number</span></label></div></div>
+    <div class="df"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Add to Income</button></div>
+  </form>
+</dialog>
+<script src="../income/income-core.js?v=1"></script>
+<script src="../income/hq-sync.js?v=1"></script>
+<script src="deals-core.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

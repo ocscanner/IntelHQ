@@ -152,7 +152,8 @@
   <div class="ngroup" data-g="business">
     <button class="ngbtn" onclick="toggleGroup('business')">💼 Business <span class="ngcaret">▾</span></button>
     <div class="ngmenu" id="ngmenu-business">
-      <button class="ngitem" data-p="income">💵 Income</button>
+      <button class="ngitem" data-p="income">💵 Income &amp; Analytics</button>
+      <button class="ngitem" data-p="deals">🤝 Brand Deals</button>
     </div>
   </div>
   <div class="ngroup" data-g="system">
@@ -186,7 +187,8 @@
   <button class="ntab" data-p="agents">💬 Agent Room</button>
   <button class="ntab" data-p="aiops">AI Ops</button>
   <button class="ntab" data-p="status">📶 Status</button>
-  <button class="ntab" data-p="income">💵 Income</button>
+  <button class="ntab" data-p="income">💵 Income &amp; Analytics</button>
+  <button class="ntab" data-p="deals">🤝 Brand Deals</button>
 </div>
 
 <!-- PERSISTENT NEWS TICKER (shows on all pages) -->
@@ -1465,10 +1467,16 @@
 </div>
 
 <!-- ══════════════════ INCOME (P08) ══════════════════ -->
-<!-- Kept on this device only (income/ page, localStorage); loads the first time the tab opens. -->
+<!-- income/ page, saved to HQ's private database by income/hq-sync.js; loads the first time the tab opens. -->
 <div id="panel-income" class="panel">
-  <div class="sh"><h2>💵 Income</h2><span style="font-family:var(--fm);font-size:.7rem;color:var(--muted)">Payouts, donations, sponsors, merch · stored on this device only</span><a class="rbtn" href="income/" target="_blank" rel="noopener" style="margin-left:auto;text-decoration:none">⤢ Full screen</a></div>
-  <iframe id="income-frame" title="Income" data-src="income/?v=1" style="display:block;width:100%;height:calc(100vh - 220px);min-height:620px;border:1px solid var(--border2);border-radius:8px;background:var(--bg2)"></iframe>
+  <div class="sh"><h2>💵 Income &amp; Analytics</h2><span style="font-family:var(--fm);font-size:.7rem;color:var(--muted)">Payouts, donations, sponsors, merch, growth</span><a class="rbtn" href="income/" target="_blank" rel="noopener" style="margin-left:auto;text-decoration:none">⤢ Full screen</a></div>
+  <iframe id="income-frame" title="Income" data-src="income/?v=2" style="display:block;width:100%;height:calc(100vh - 220px);min-height:620px;border:1px solid var(--border2);border-radius:8px;background:var(--bg2)"></iframe>
+</div>
+
+<!-- ══════════════════ BRAND DEALS ══════════════════ -->
+<div id="panel-deals" class="panel">
+  <div class="sh"><h2>🤝 Brand Deals</h2><span style="font-family:var(--fm);font-size:.7rem;color:var(--muted)">Sponsors, terms, post log, payments</span><a class="rbtn" href="deals/" target="_blank" rel="noopener" style="margin-left:auto;text-decoration:none">⤢ Full screen</a></div>
+  <iframe id="deals-frame" title="Brand Deals" data-src="deals/?v=1" style="display:block;width:100%;height:calc(100vh - 220px);min-height:620px;border:1px solid var(--border2);border-radius:8px;background:var(--bg2)"></iframe>
 </div>
 
 <!-- Owner only: reads private GitHub threads through hq-worker.js /agents/*. Not in Command Center on purpose. -->
@@ -1545,14 +1553,15 @@
 
 <script src="newsroom.js?v=20261207-storydesk2"></script>
 <script src="income/income-core.js?v=1"></script>
+<script src="income/hq-sync.js?v=1"></script>
 <script src="wxcard.js?v=20261121b"></script>
-<script src="briefing.js?v=20261222a"></script>
+<script src="briefing.js?v=20261225a"></script>
 <script src="assets/ocs-basemap.js?v=20261129a"></script>
 <script src="global-intel.js?v=20261129g"></script>
 <script src="held-ops.js?v=20261129a"></script>
 <script src="ai-ops.js?v=20261130p0b2"></script>
 <script src="agent-room.js?v=20261222b"></script>
-<script src="hq.js?v=20261221b"></script>
+<script src="hq.js?v=20261225a"></script>
 <script src="elections/paste.js?v=20261103i"></script>
 <script src="elections/netcalls.js?v=20261103i"></script>
 <script src="elections/callgraphic.js?v=20261103i"></script>

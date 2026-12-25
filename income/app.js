@@ -1,6 +1,6 @@
 // OC Scanner IntelHQ — Income page (P08). The math lives in income-core.js.
-// Everything is kept in this browser's localStorage under KEY; nothing is sent anywhere
-// (the page's Content-Security-Policy blocks network requests: connect-src 'none').
+// The page works on this browser's localStorage (KEY); hq-sync.js saves it to HQ's private database
+// and brings in changes from other devices.
 (function () {
   'use strict';
   const C = window.IncomeCore;
@@ -31,6 +31,7 @@
     try {
       localStorage.setItem(KEY, JSON.stringify(data));
       $('#storage-error').hidden = true;
+      if (window.HQSync) window.HQSync.queue();
       window.dispatchEvent(new Event('ocs-income-changed')); // X analytics view (x-app.js) re-reads payouts
       if (!persistAsked && navigator.storage && navigator.storage.persist) {
         persistAsked = true;
@@ -550,7 +551,7 @@
 
   $('#btn-backup').addEventListener('click', () => {
     const payload = { app: 'ocs-income', version: 1, exportedAt: nowIso(), entries: data.entries, batches: data.batches, destinations: data.destinations, history: data.history,
-      xAnalytics: window.XApp ? window.XApp.exportData() : undefined };
+      xAnalytics: window.XApp ? window.XApp.exportData() : undefined, growth: window.GrowthApp ? window.GrowthApp.exportData() : undefined };
     download(`ocscanner-income-backup-${C.todayPacific()}.json`, JSON.stringify(payload, null, 1), 'application/json');
     data.lastBackup = nowIso();
     log('backup', `Backup file with ${data.entries.length} entries`);
@@ -593,7 +594,7 @@
       ${plan.add.length} new · ${plan.update.length} newer than this device’s copy · ${plan.same} already here${plan.bad ? ` · ${plan.bad} unreadable (skipped)` : ''}.<br>
       ${d.xAnalytics && d.xAnalytics.days ? `X analytics: ${Object.keys(d.xAnalytics.days).length} days (merged; days already here are replaced by the backup's).<br>` : ''}
       <span class="muted">Restore adds and updates; it never deletes entries already on this device.</span>`;
-    $('#btn-restore-go').hidden = !(plan.add.length || plan.update.length || (d.xAnalytics && d.xAnalytics.days));
+    $('#btn-restore-go').hidden = !(plan.add.length || plan.update.length || (d.xAnalytics && d.xAnalytics.days) || (d.growth && d.growth.months));
     $('#dlg-restore').showModal();
   });
   $('#btn-restore-go').addEventListener('click', () => {
@@ -610,6 +611,7 @@
     data.history.sort((a, b) => b.at.localeCompare(a.at));
     if (data.history.length > HISTORY_CAP) data.history.length = HISTORY_CAP;
     if (d.xAnalytics && window.XApp) window.XApp.importData(d.xAnalytics);
+    if (d.growth && window.GrowthApp) window.GrowthApp.importData(d.growth);
     log('restore', `${plan.add.length} added, ${plan.update.length} updated from a backup${d.xAnalytics && d.xAnalytics.days ? ', plus X analytics' : ''}`);
     save();
     pendingRestore = null;

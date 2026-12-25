@@ -7,14 +7,17 @@ Fourthwall merch, sponsorships, other. Totals, change vs the previous period, re
 by source, by where it was paid, X payout periods (per-day average), CSV import and export, backups.
 
 ## Where the data lives
-**Only in the browser that entered it** (localStorage key `ocs-income-v1`). IntelHQ is public until
-P05, so there is no server copy anyone could reach. The page's Content-Security-Policy has
-`connect-src 'none'`: it cannot send anything anywhere.
+In HQ's private database (Cloudflare D1 `hq-business`, schema in `hq-db/schema.sql`), reached only through
+`hq.ocscanner.media/business/sync` in `hq-worker.js`. That route verifies the Cloudflare Access sign-in itself
+(signature, issuer, expiry) and refuses every other address. Brand Deals (`deals/`) uses the same route.
 
-- Each address is its own storage: `ocscanner.github.io/IntelHQ`, the `intelhq` Worker address and,
-  later, `hq.ocscanner.media` each keep separate data. Move data with **Download backup** → **Restore**.
-- Clearing site data for the address erases it. Keep backups.
-- At P05 the plan is to move this into the hq database behind the owner-only login.
+- Each browser keeps a working copy in localStorage, so the page opens at once and works offline.
+  `hq-sync.js` sends changes and brings in what other devices changed: on open, after each save, when the tab
+  comes back into view and every 5 minutes. The line under the title says whether everything is saved.
+- If two devices change the same entry, the later edit wins. Replaced and deleted versions stay in `hq_versions`.
+- Clearing a browser's data deletes nothing at HQ; the copy comes back at the next visit.
+- On any other address (`ocscanner.github.io/IntelHQ`) nothing is sent and data stays on that device.
+- **Never commit income, analytics or deal data here. This repository is public.**
 
 ## Rules
 - Every entry has a kind: revenue, expense, tax or transfer. **Only revenue is counted.** Expenses,
@@ -32,14 +35,17 @@ P05, so there is no server copy anyone could reach. The page's Content-Security-
 |---|---|
 | `income-core.js` | All the math and CSV handling (no page code), tested |
 | `app.js` | The page |
-| `index.html` | Layout and styles |
+| `hq-sync.js` | Saving to HQ, tested in `test/business.test.mjs` |
+| `growth-core.js`, `growth.js` | Growth view: followers and views by month next to income |
+| `page.css` | Styles, shared with Brand Deals |
+| `index.html` | Layout |
 | `theme.js` | Light/dark before first paint |
 | `test/income-core.test.js` | `node --test income/test/*.test.js` (also runs on GitHub: "Income tests") |
 
 ## Deploy and roll back
 Goes live with IntelHQ when the branch is merged to `main` (GitHub Pages and the `intelhq` Worker).
-No Worker, database, secret or Cloudflare setting is involved. Roll back with `git revert` of the
-merge; saved income on each device is untouched by a rollback (and comes back if it's re-merged).
+The Worker needs the D1 binding `HQ_DB` (in `wrangler.jsonc`). Optional: set `HQ_ACCESS_AUD` to the HQ Access
+application's audience tag. Roll back with `git revert` of the merge; the database and each device's copy are untouched.
 
 ## X analytics (Nov 21, 2026)
 Income → **X analytics**. Pairs X's account analytics with the X payouts in Income to learn what a payout is

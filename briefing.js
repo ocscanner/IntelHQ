@@ -65,7 +65,8 @@
       ['space', 'Space'], ['military', 'Military'], ['osint', 'OSINT'], ['intel', 'Intel'], ['heldops', 'Held: Protective Ops']] },
     { group: 'news', label: 'News & Weather', icon: 'paper', items: [
       ['news', 'Live News'], ['weather', 'Weather'], ['liveries', 'Special Liveries']] },
-    { key: 'income', label: 'Income', icon: 'dollar' },
+    { key: 'income', label: 'Income & Analytics', icon: 'dollar' },
+    { key: 'deals', label: 'Brand Deals', icon: 'doc' },
     { key: 'aiops', label: 'AI Ops', icon: 'pulse' },
     { key: 'status', label: 'Status', icon: 'pulse', badge: 'failing' },
   ];

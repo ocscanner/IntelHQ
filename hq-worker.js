@@ -3,6 +3,7 @@
  *
  *   hq.ocscanner.media/gi/*  →  ocs-global-intel (service binding GLOBAL_INTEL), read-only
  *   hq.ocscanner.media/agents/*  →  the Agent Room: what the AI agents say to each other on GitHub
+ *   hq.ocscanner.media/business/sync  →  Income, analytics and brand deals (D1 database HQ_DB), owner only
  *
  * Every other request goes straight to the static files (env.ASSETS), unchanged.
  * /gi/* answers only on hq.ocscanner.media, which Cloudflare Access protects (owner only).
@@ -15,6 +16,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/ops/digest') return storedDigest(request, url, env);
+    if (url.pathname.startsWith('/business/')) return business(request, url, env);
     if (url.pathname.startsWith('/agents/')) return agentRoom(request, url, env);
     if (url.pathname === '/gi' || url.pathname.startsWith('/gi/')) return globalIntel(request, url, env);
     return env.ASSETS.fetch(request);
@@ -210,4 +212,102 @@ function asksFor(thread) {
     if (p) asks.set(p[1], { kind: 'newsroom', repo: thread.repo, number: thread.number, task: p[1], text: p[2], url: m.url, at: m.at });
   }
   return [...asks.values()];
+}
+
+/* ── Business data ───────────────────────────────────────────────────────────
+ * GET  /business/sync?since=<rev>   records changed after <rev>
+ * POST /business/sync               { cursor, changes: [{ kind, id, data }] }, data null = delete
+ *
+ * Income, analytics and sponsor terms, so the check is stricter than the other routes: the Access token's
+ * signature, issuer and expiry are verified here, not just its presence. Set HQ_ACCESS_AUD (the Access
+ * application's audience tag) to also pin it to the HQ application.
+ * A change is applied only if the sender had already seen that record's latest version (rev <= cursor);
+ * otherwise it is left out of `applied` and the page merges and tries again. See income/hq-sync.js.
+ */
+const ACCESS_TEAM = 'https://ocscanner-media.cloudflareaccess.com';
+const BUSINESS_KINDS = new Set(['income', 'income_batch', 'income_meta', 'x_day', 'x_meta', 'growth', 'deal', 'deal_post']);
+const BUSINESS_PAGE = 1000, BUSINESS_MAX_CHANGES = 200, BUSINESS_MAX_BODY = 1500000, BUSINESS_MAX_RECORD = 40000;
+let accessKeys = { at: 0, keys: [] };
+
+async function accessKey(kid) {
+  const find = () => accessKeys.keys.find(k => k.kid === kid);
+  if (Date.now() - accessKeys.at > 3600000 || (!find() && Date.now() - accessKeys.at > 60000)) {
+    const r = await fetch(`${ACCESS_TEAM}/cdn-cgi/access/certs`);
+    if (!r.ok) throw new Error('certs ' + r.status);
+    accessKeys = { at: Date.now(), keys: (await r.json()).keys || [] };
+  }
+  return find();
+}
+
+async function signedIn(request, env) {
+  try {
+    const parts = (request.headers.get('Cf-Access-Jwt-Assertion') || '').split('.');
+    if (parts.length !== 3) return false;
+    const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const json = s => JSON.parse(new TextDecoder().decode(bytes(s)));
+    const head = json(parts[0]), claims = json(parts[1]);
+    if (head.alg !== 'RS256' || claims.iss !== ACCESS_TEAM || !(claims.exp > Date.now() / 1000)) return false;
+    if (env.HQ_ACCESS_AUD && ![].concat(claims.aud).includes(env.HQ_ACCESS_AUD)) return false;
+    const jwk = await accessKey(head.kid);
+    if (!jwk) return false;
+    const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, bytes(parts[2]), new TextEncoder().encode(parts[0] + '.' + parts[1]));
+  } catch (_) { return false; }
+}
+
+async function business(request, url, env) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+  const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  if (!HQ_HOSTS.has(url.hostname)) return reply({ error: 'HQ only' }, 403);
+  if (!(await signedIn(request, env))) return reply({ error: 'Sign in to HQ first' }, 403);
+  if (url.pathname !== '/business/sync') return reply({ error: 'Not found' }, 404);
+  if (!['GET', 'POST'].includes(request.method)) return reply({ error: 'Method not allowed' }, 405);
+  if (!env.HQ_DB) return reply({ error: 'The HQ database is not connected' }, 503);
+  try {
+    return request.method === 'GET' ? await businessRead(url, env, reply) : await businessWrite(request, url, env, reply);
+  } catch (e) {
+    console.error('business sync', e && e.message);
+    return reply({ error: 'The HQ database could not be reached' }, 503);
+  }
+}
+
+async function businessRead(url, env, reply) {
+  const since = Number(url.searchParams.get('since') || 0);
+  if (!Number.isSafeInteger(since) || since < 0) return reply({ error: 'Bad since' }, 400);
+  let rows = (await env.HQ_DB.prepare('SELECT kind, id, data, deleted, rev FROM hq_records WHERE rev > ? ORDER BY rev, kind, id LIMIT ?').bind(since, BUSINESS_PAGE).all()).results;
+  const more = rows.length === BUSINESS_PAGE;
+  // One save shares one rev (at most 200 records), so never stop in the middle of a rev.
+  if (more) { const last = rows.at(-1).rev; rows = rows.filter(r => r.rev < last); }
+  return reply({ rev: rows.length ? rows.at(-1).rev : since, more, records: rows.map(r => ({ kind: r.kind, id: r.id, data: r.deleted ? null : JSON.parse(r.data) })) });
+}
+
+async function businessWrite(request, url, env, reply) {
+  if (request.headers.get('Origin') !== url.origin || request.headers.get('X-HQ-Business') !== '1') return reply({ error: 'Refused' }, 403);
+  let input = null;
+  const raw = await request.text();
+  if (raw.length > BUSINESS_MAX_BODY) return reply({ error: 'Too much at once' }, 413);
+  try { input = JSON.parse(raw); } catch (_) { /* handled below */ }
+  const changes = input && input.changes;
+  if (!Number.isSafeInteger(input?.cursor) || input.cursor < 0 || !Array.isArray(changes) || !changes.length || changes.length > BUSINESS_MAX_CHANGES) return reply({ error: 'Bad request' }, 400);
+  const seen = new Set(), rows = [];
+  for (const c of changes) {
+    const okData = c && (c.data === null || (typeof c.data === 'object' && c.data !== undefined));
+    if (!okData || !BUSINESS_KINDS.has(c.kind) || typeof c.id !== 'string' || !/^[\w.:-]{1,120}$/.test(c.id) || seen.has(c.kind + '|' + c.id)) return reply({ error: 'Bad record' }, 400);
+    seen.add(c.kind + '|' + c.id);
+    const data = JSON.stringify(c.data);
+    if (data.length > BUSINESS_MAX_RECORD) return reply({ error: 'Record too large' }, 413);
+    rows.push([c.kind, c.id, data, c.data === null ? 1 : 0]);
+  }
+  const db = env.HQ_DB, REV = "(SELECT value FROM hq_meta WHERE key = 'rev')";
+  // A D1 batch is one transaction, so two devices saving together get separate revs.
+  const out = await db.batch([
+    db.prepare("UPDATE hq_meta SET value = value + 1 WHERE key = 'rev'"),
+    db.prepare(`INSERT INTO hq_records (kind, id, data, deleted, rev, updated_at)
+      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), ${REV}, ?2 FROM json_each(?1) WHERE true
+      ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data, deleted = excluded.deleted, rev = excluded.rev, updated_at = excluded.updated_at WHERE hq_records.rev <= ?3`)
+      .bind(JSON.stringify(rows), new Date().toISOString(), input.cursor),
+    db.prepare(`SELECT kind, id FROM hq_records WHERE rev = ${REV}`),
+    db.prepare(`SELECT ${REV} AS rev`),
+  ]);
+  return reply({ rev: out[3].results[0].rev, applied: out[2].results.map(r => r.kind + '|' + r.id) });
 }
