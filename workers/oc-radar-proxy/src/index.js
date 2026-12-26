@@ -198,7 +198,8 @@ function roomTitle(now = new Date()) {
 
 // The digest's last sentence is its Orange County note.
 function ocNote(digest) {
-  const sentences = String(digest || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+/g) || [];
+  // Split only where a sentence end is followed by a space and a capital, so "1.5 inches" stays whole.
+  const sentences = String(digest || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z"'(])/);
   return (sentences[sentences.length - 1] || '').trim();
 }
 
@@ -216,7 +217,8 @@ async function socalItems(env) {
 }
 
 function tipsMessage(digest, items, now = new Date()) {
-  const clean = (t, n) => String(t || '').replace(/@/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+  // No @ (nobody is pinged) and no HTML comments, so web text can never carry the room's reply marker.
+  const clean = (t, n) => String(t || '').replace(/<!--|-->|<[^>]*>/g, ' ').replace(/[@<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
   const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }).format(now);
   const list = items.map((i, n) => `${n + 1}) ${clean(i.title, 160)} (${clean((i.sources || []).slice(0, 2).join(', '), 60)}${i.verification === 'corroborated' ? ', corroborated' : ''}) ${i.url}`);
   return clean(`${TIPS_PREFIX} AI digest tips, ${when} Pacific. Tips only: confirm each at an official source. ` +

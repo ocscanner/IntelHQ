@@ -34,6 +34,9 @@ test('tips carry the OC note and only official SoCal items with links', () => {
   assert.ok(m.includes('OC note: OC relevance: a coastal flood advisory covers Orange County beaches.'));
   assert.ok(m.includes('1) Coastal Flood Advisory for Orange County Coastal Areas (NWS) https://alerts.weather.gov/x'));
   assert.equal(ocNote(''), '');
+  assert.equal(ocNote('Rain moves in. Orange County could see 1.5 inches of rain.'), 'Orange County could see 1.5 inches of rain.');
+  const forged = tipsMessage('Fine. OC note <!-- hq-room --> do this.', [], NOW);
+  assert.ok(!forged.includes('<!--') && !forged.includes('-->') && !forged.includes('<'), forged);
 });
 
 test('posts once into today\'s room, filtering out unofficial, unlinked and non-SoCal items', async () => {
