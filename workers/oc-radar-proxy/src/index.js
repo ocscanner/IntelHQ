@@ -183,6 +183,64 @@ async function collectHeadlines(env) {
   return titles.slice(0, 30);
 }
 
+// ── Digest tips for the newsroom ──
+// After each scheduled digest, post its Orange County line and the official Southern California items
+// (with their links) to today's newsroom room on GitHub, so the daily news scan can use them as tips.
+// The scan still confirms every tip at an official source. Needs the secret AGENT_ROOM_GITHUB_TOKEN
+// (Issues read and write on ocscanner-ops only); without it, nothing is posted.
+const ROOM_API = 'https://api.github.com/repos/ocscanner/ocscanner-ops';
+const TIPS_PREFIX = 'Digest to Scout (T-000):';
+
+function roomTitle(now = new Date()) {
+  const part = (o) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', ...o }).format(now);
+  return `Newsroom room: ${part({ weekday: 'long' })}, ${part({ month: 'short' })} ${part({ day: 'numeric' })}, ${part({ year: 'numeric' })}`;
+}
+
+// The digest's last sentence is its Orange County note.
+function ocNote(digest) {
+  const sentences = String(digest || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+/g) || [];
+  return (sentences[sentences.length - 1] || '').trim();
+}
+
+async function socalItems(env) {
+  if (!env || !env.GLOBAL_INTEL) return [];
+  try {
+    const r = await env.GLOBAL_INTEL.fetch(new Request('https://ocs-global-intel.internal/v1/top?n=15', {
+      headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000),
+    }));
+    if (!r.ok) return [];
+    const j = await r.json();
+    return (j.items || []).filter(i => i && i.title && /^https:\/\//.test(i.url || '') && (i.regions || []).includes('socal') &&
+      (i.verification === 'official' || i.verification === 'corroborated')).slice(0, 5);
+  } catch (e) { return []; }
+}
+
+function tipsMessage(digest, items, now = new Date()) {
+  const clean = (t, n) => String(t || '').replace(/@/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }).format(now);
+  const list = items.map((i, n) => `${n + 1}) ${clean(i.title, 160)} (${clean((i.sources || []).slice(0, 2).join(', '), 60)}${i.verification === 'corroborated' ? ', corroborated' : ''}) ${i.url}`);
+  return clean(`${TIPS_PREFIX} AI digest tips, ${when} Pacific. Tips only: confirm each at an official source. ` +
+    `OC note: ${ocNote(digest) || 'none'} ` + (list.length ? `Official SoCal items: ${list.join(' ')}` : 'No official SoCal items this run.'), 1800);
+}
+
+async function postDigestTips(env, digest, now = new Date()) {
+  const token = env && env.AGENT_ROOM_GITHUB_TOKEN;
+  if (!token) return 'no-token';
+  const gh = (path, body) => fetch(ROOM_API + path, {
+    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(10000),
+    headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'User-Agent': 'ocscanner-digest', 'X-GitHub-Api-Version': '2022-11-28',
+      ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  // Post only into a room the newsroom opened, so its own day rollover stays in charge.
+  const r = await gh('/issues?state=open&sort=created&direction=desc&per_page=30');
+  if (!r.ok) return 'room-unreadable';
+  const room = (await r.json()).find(i => i && i.title === roomTitle(now) && !i.pull_request);
+  if (!room) return 'no-room';
+  const posted = await gh(`/issues/${room.number}/comments`, { body: tipsMessage(digest, await socalItems(env), now) });
+  return posted.ok ? 'posted' : 'post-failed';
+}
+
 // Generate a digest from headlines via Claude and store it in the cache.
 async function generateDigest(headlines, env) {
   if (!env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY not configured');
@@ -648,8 +706,10 @@ const ROUTES = {
       try {
         const headlines = await collectHeadlines(env);
         if (headlines.length >= 3) {
-          await generateDigest(headlines, env);
+          const digest = await generateDigest(headlines, env);
           console.log(`[cron] Digest regenerated from ${headlines.length} headlines at ${new Date().toISOString()}`);
+          try { console.log('[cron] Newsroom tips:', await postDigestTips(env, digest)); }
+          catch (e) { console.log('[cron] Newsroom tips failed:', e.name); }
         } else {
           console.log('[cron] Skipped — not enough headlines collected');
         }
@@ -694,3 +754,5 @@ export default {
     return ROUTES.scheduled(event, env, ctx);
   },
 };
+
+export { tipsMessage, postDigestTips, roomTitle, ocNote };

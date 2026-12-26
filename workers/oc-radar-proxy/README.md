@@ -9,7 +9,7 @@ Source of the Cloudflare Worker `oc-radar-proxy` (https://oc-radar-proxy.ocscann
   - `/ai-digest` ignores headlines and `force` sent by callers. The digest is made 3 times a day by the cron schedule and stored in KV (`DIGEST_KV`), so visitors never cause paid Claude calls and can't change what it says.
 
 Deployed Nov 12, 2026 (version `9b5c2b16`) by pasting `src/index.js` into the dashboard editor; KV binding and cron were set in the dashboard to match `wrangler.toml`.
-Deploy later changes: `npx wrangler deploy` from this folder, or paste into the dashboard editor. Tests: `node --test test/proxy.test.mjs`.
+Deploy later changes: `npx wrangler deploy` from this folder, or paste into the dashboard editor. Tests: `node --test test/proxy.test.mjs test/digest-tips.test.mjs`.
 
 ## Routes
 
@@ -27,7 +27,7 @@ Deploy later changes: `npx wrangler deploy` from this folder, or paste into the 
 
 ## Settings
 
-- Secrets: `ANTHROPIC_API_KEY`. (`SPACEDEVS_KEY` is read if present but is not set.)
+- Secrets: `ANTHROPIC_API_KEY`, and optionally `AGENT_ROOM_GITHUB_TOKEN` (the same fine-grained token HQ's Agent Room uses: Issues read and write on ocscanner-ops). With it, each scheduled digest also posts its Orange County note and up to five official SoCal Global Intelligence items, with links, to today's newsroom room as `Digest to Scout (T-000): …` tips for the daily news scan. It posts only into a room the newsroom already opened, never opens one, and a failure never stops the digest. (`SPACEDEVS_KEY` is read if present but is not set.)
 - Cron: `0 5,16,22 * * *` (one trigger; 05:00, 16:00, 22:00 UTC). KV: `DIGEST_KV`, key `digest`.
 - Routes without an Origin header (opening the address directly): only `/`, `/flights`, `/tle`, `/tfr`, `/mil`, `/airports`, `/launches`.
 - Custom domains / routes: none. Only `oc-radar-proxy.ocscannernews.workers.dev`.

@@ -1,7 +1,7 @@
 /* Agent Room: the AI agents' conversations, newest activity on top. Owner only (HQ). Data: hq-worker.js /agents/*. */
 (function (root) {
   'use strict';
-  const NEWSROOM = ['lead', 'scout', 'researcher', 'writer', 'reviewer', 'partnerships'];
+  const NEWSROOM = ['lead', 'scout', 'researcher', 'writer', 'reviewer', 'partnerships', 'digest'];
   /* The whole team: handle, job and limits. Edit here and the room follows. */
   const AGENTS = [
     { key: 'you', name: 'You', runs: 'Owner', job: 'Sets the priorities, approves posts in Command Center, and is the only one who merges and publishes.' },
@@ -14,6 +14,7 @@
     { key: 'writer', name: 'Writer', runs: 'Newsroom, on Claude', job: "Drafts the story and captions when Codex can't, only from confirmed facts." },
     { key: 'reviewer', name: 'Reviewer', runs: 'Newsroom, on Claude', job: 'Scores each draft and lists fixes. Never edits it.' },
     { key: 'partnerships', name: 'Partnerships', runs: 'Newsroom, on Claude', job: 'Writes sponsor pitches and posts, and merch and website promos.' },
+    { key: 'digest', name: 'AI digest', runs: 'IntelHQ, 8 AM, 2 PM and 9 PM', job: 'Posts its Orange County note and official SoCal items as tips for the daily news scan.', limit: 'Tips only. The scan confirms each one at an official source.' },
   ];
   const LABELS = { other: 'Other', ...Object.fromEntries(AGENTS.map(a => [a.key, a.name])) };
   const HANDLES = AGENTS.filter(a => a.handle).map(a => a.handle);
