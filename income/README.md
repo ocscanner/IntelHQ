@@ -17,6 +17,7 @@ In HQ's private database (Cloudflare D1 `hq-business`, schema in `hq-db/schema.s
 - If two devices change the same entry, the later edit wins. Replaced and deleted versions stay in `hq_versions`.
 - Clearing a browser's data deletes nothing at HQ; the copy comes back at the next visit.
 - On any other address (`ocscanner.github.io/IntelHQ`) nothing is sent and data stays on that device.
+- Follower goals, marks and firsts (Growth → X) are one `growth` record, id `x-milestones`.
 - **Never commit income, analytics or deal data here. This repository is public.**
 
 ## Rules
