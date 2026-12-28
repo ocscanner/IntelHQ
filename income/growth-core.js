@@ -58,5 +58,20 @@
       views: rows.reduce((t, r) => t + (r.views || 0), 0), allIncome: rows.reduce((t, r) => t + r.allIncome, 0),
       perK: views ? paired.reduce((t, r) => t + r.income, 0) / 100 / (views / 1000) : null, pairedMonths: paired.length };
   }
-  return { PLATFORMS, parseCount, xMonthViews, yearRows, yearTotals };
+  // Milestones live in one record next to the months (id below), so they save to HQ the same way.
+  // items: { t:'followers', n, d } a count and the day it was reached · { t:'goal', n, y } · { t:'first', d, text }
+  const MILESTONES = 'x-milestones';
+  const dayNo = (iso) => Date.parse(iso + 'T00:00:00Z') / 864e5;
+  function milestones(rec, year) {
+    const items = ((rec && rec.items) || []).filter((x) => x && typeof x === 'object');
+    const marks = items.filter((x) => x.t === 'followers' && x.n > 0 && x.d).sort((a, b) => a.n - b.n)
+      .map((x, i, l) => ({ item: x, n: x.n, d: x.d, days: i ? dayNo(x.d) - dayNo(l[i - 1].d) : null, step: i ? x.n - l[i - 1].n : null }));
+    const top = marks.length ? marks[marks.length - 1] : null;
+    const goals = items.filter((x) => x.t === 'goal' && x.y === year).sort((a, b) => a.n - b.n)
+      .map((x) => { const hit = marks.find((m) => m.n >= x.n); return { item: x, n: x.n, reached: hit ? hit.d : null, left: hit ? 0 : x.n - (top ? top.n : 0) }; });
+    const inYear = (x) => x.d.slice(0, 4) === String(year);
+    return { top, goals, marks: marks.filter(inYear).reverse(),
+      firsts: items.filter((x) => x.t === 'first' && x.d && inYear(x)).sort((a, b) => b.d.localeCompare(a.d)).map((x) => ({ item: x, d: x.d, text: x.text })) };
+  }
+  return { MILESTONES, milestones, PLATFORMS, parseCount, xMonthViews, yearRows, yearTotals };
 });

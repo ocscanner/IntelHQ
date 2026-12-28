@@ -36,6 +36,23 @@
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(p.label)} by month">${bars}${pts.length > 1 ? `<polyline class="gr-line" points="${pts.map((x) => x.join(',')).join(' ')}"></polyline>` : ''}${pts.map((x) => `<circle class="gr-dot" cx="${x[0]}" cy="${x[1]}" r="4"></circle>`).join('')}</svg>`;
   }
 
+  const day = (iso) => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8)}`;
+  let addType = 'followers';
+  function milestoneCard(y) {
+    const m = G.milestones(data.months[G.MILESTONES], y), all = (data.months[G.MILESTONES] || {}).items || [];
+    const del = (it, what) => `<button type="button" class="small gr-del" data-del="${all.indexOf(it)}" aria-label="Delete ${esc(what)}">✕</button>`;
+    const none = (t) => `<p class="muted" style="margin:0">${t}</p>`;
+    const list = (rows) => `<div class="gr-list"><table class="tbl"><tbody>${rows.join('')}</tbody></table></div>`;
+    return `<div class="card" style="margin-top:12px"><h2>Goals and milestones · ${y}</h2><div class="gr-ms">
+      <div><h3>Follower goals</h3>${m.goals.length ? list(m.goals.map((g) => `<tr><td class="num">${n0(g.n)}</td><td>${g.reached ? `<span class="up">Reached ${esc(day(g.reached))}${g.reached.slice(0, 4) === String(y) ? '' : ', ' + g.reached.slice(0, 4)}</span>` : `${n0(g.left)} to go from ${m.top ? n0(m.top.n) : '0'}`}</td><td class="r">${del(g.item, n0(g.n) + ' goal')}</td></tr>`)) : none('No goals for this year.')}</div>
+      <div><h3>Follower marks</h3>${m.marks.length ? list(m.marks.map((x) => `<tr><td class="num">${n0(x.n)}</td><td>${esc(day(x.d))}${x.days === null ? '' : `<br><span class="muted">${x.days === 0 ? 'same day as' : x.days + ' day' + (x.days === 1 ? '' : 's') + ' after'} ${n0(x.n - x.step)}</span>`}</td><td class="r">${del(x.item, n0(x.n) + ' mark')}</td></tr>`)) : none('No marks in this year.')}</div>
+      <div><h3>Firsts</h3>${m.firsts.length ? list(m.firsts.map((x) => `<tr><td>${esc(x.text)}</td><td class="num">${esc(day(x.d))}</td><td class="r">${del(x.item, x.text)}</td></tr>`)) : none('Nothing recorded in this year.')}</div></div>
+      <form class="gr-add" id="gr-add" novalidate><label>Add<select name="t">${[['followers', 'Follower mark'], ['goal', `Goal for ${y}`], ['first', 'A first']].map(([v, l]) => `<option value="${v}"${v === addType ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>${addType === 'first' ? 'What happened' : 'Followers'}<input name="v" autocomplete="off" maxlength="80"${addType === 'first' ? ' placeholder="30th subscriber"' : ' inputmode="decimal" placeholder="93,000"'}></label>
+        ${addType === 'goal' ? '' : `<label>Date<input type="date" name="d" value="${C.todayPacific()}"></label>`}<button type="submit">Add</button></form></div>`;
+  }
+  function saveMilestones(items) { data.months[G.MILESTONES] = { items, updatedAt: new Date().toISOString() }; save(); }
+
   function render() {
     const body = $('#growth-body');
     if (body.contains(document.activeElement) && document.activeElement.matches('input')) return; // don't pull the box out from under him; blur redraws
@@ -59,7 +76,7 @@
             <td><input inputmode="decimal" autocomplete="off" data-m="${r.month}" data-f="${p.id}Followers" value="${r.followers === null ? '' : n0(r.followers)}" aria-label="${MON[i]} ${esc(fl)}"></td>
             <td><input inputmode="decimal" autocomplete="off" data-m="${r.month}" data-f="${p.id}Views" value="${r.typed === null ? '' : n0(r.typed)}" placeholder="${r.imported === null ? '' : n0(r.imported)}" aria-label="${MON[i]} ${esc(p.views)}"></td>
             <td class="r num">${r.gained === null ? '<span class="muted">–</span>' : `<span class="${r.gained >= 0 ? 'up' : 'down'}">${r.gained >= 0 ? '+' : '−'}${n0(Math.abs(r.gained))}</span>`}</td>
-            <td class="r num">${C.formatMoney(p.sources ? r.income : r.allIncome)}</td></tr>`).join('')}</tbody></table></div></div>`;
+            <td class="r num">${C.formatMoney(p.sources ? r.income : r.allIncome)}</td></tr>`).join('')}</tbody></table></div></div>${p.id === 'x' ? milestoneCard(y) : ''}`;
   }
   function setView(v) { view = Object.assign(view, v); try { localStorage.setItem(PREF, JSON.stringify({ platform: view.platform })); } catch (e) {} render(); }
 
@@ -68,8 +85,29 @@
     const p = e.target.closest('[data-plat]'), y = e.target.closest('[data-year]');
     if (p) setView({ platform: p.dataset.plat });
     if (y) setView({ year: view.year + Number(y.dataset.year) });
+    const x = e.target.closest('[data-del]');
+    if (!x) return;
+    if (!x.dataset.armed) { x.dataset.armed = '1'; x.textContent = 'Delete?'; setTimeout(() => { delete x.dataset.armed; x.textContent = '✕'; }, 4000); return; }
+    saveMilestones(data.months[G.MILESTONES].items.filter((_, i) => i !== +x.dataset.del));
+    x.blur(); render();
   });
+  body.addEventListener('submit', (e) => {
+    const f = e.target.closest('#gr-add');
+    if (!f) return;
+    e.preventDefault();
+    const t = f.t.value, v = f.v.value.trim(), d = f.d ? f.d.value : '', n = t === 'first' ? null : G.parseCount(v);
+    const items = (data.months[G.MILESTONES] || {}).items || [];
+    const same = items.some((x) => x.t === t && (t === 'first' ? x.text === v && x.d === d : x.n === n && (t !== 'goal' || x.y === view.year)));
+    f.v.setCustomValidity(t === 'first' ? (v ? '' : 'Say what happened') : !n ? 'Enter a number, like 93,000' : same ? 'Already on the list' : '');
+    if (!f.reportValidity()) return;
+    if (f.d && !d) { f.d.focus(); return; }
+    if (!same) saveMilestones(items.concat(t === 'first' ? { t, d, text: v } : t === 'goal' ? { t, n, y: view.year } : { t, n, d }));
+    if (document.activeElement) document.activeElement.blur();
+    render();
+  });
+  body.addEventListener('input', (e) => { if (e.target.name === 'v') e.target.setCustomValidity(''); });
   body.addEventListener('change', (e) => {
+    if (e.target.matches('#gr-add select')) { addType = e.target.value; e.target.blur(); render(); return; }
     const i = e.target.closest('input[data-m]');
     if (!i) return;
     const v = G.parseCount(i.value);
@@ -91,7 +129,7 @@
     exportData: () => data,
     importData(d) {
       for (const [m, rec] of Object.entries((d && d.months) || {})) {
-        if (!/^\d{4}-\d{2}$/.test(m) || !rec || typeof rec !== 'object') continue;
+        if (!(/^\d{4}-\d{2}$/.test(m) || m === G.MILESTONES) || !rec || typeof rec !== 'object') continue;
         if (!data.months[m] || (rec.updatedAt || '') > (data.months[m].updatedAt || '')) data.months[m] = rec;
       }
       save(); render();

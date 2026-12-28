@@ -191,7 +191,14 @@
   }
 
   function renderPayouts() {
-    const list = C.payoutPeriods(data.entries);
+    // Original Content Rewards entries carry only a pay date; work out their window the way X analytics does.
+    let lag = 3;
+    try { const s = (JSON.parse(localStorage.getItem('ocs-xanalytics-v1')) || {}).settings; if (s && Number.isInteger(s.endBefore)) lag = s.endBefore; } catch (e) {}
+    const list = C.payoutPeriods(data.entries.map((e) => {
+      if (!window.XCore || e.source !== 'x_ads' || e.periodStart || !e.date) return e;
+      const w = window.XCore.windowFor(e, lag);
+      return Object.assign({}, e, { periodStart: w.from, periodEnd: w.to });
+    }));
     $('#payouts').innerHTML = list.length ? `<table class="tbl"><thead><tr><th>Period</th><th>Source</th><th class="hide-sm">Paid on</th><th class="r">Net</th><th class="r">Per day</th><th class="r">vs previous</th></tr></thead><tbody>${
       list.map((p) => `<tr><td>${esc(fmtDate(p.periodStart, true))} – ${esc(fmtDate(p.periodEnd))} <span class="muted">(${p.days} d)</span></td>
         <td>${esc(sourceShort(p.source))}</td><td class="hide-sm">${esc(fmtDate(p.paidOn))}</td>
