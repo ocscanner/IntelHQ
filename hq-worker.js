@@ -239,7 +239,7 @@ async function accessKey(kid) {
   return find();
 }
 
-async function signedIn(request, env) {
+export async function signedIn(request, env) {
   try {
     const parts = (request.headers.get('Cf-Access-Jwt-Assertion') || '').split('.');
     if (parts.length !== 3) return false;

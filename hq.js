@@ -2917,6 +2917,7 @@ function activateTab(pid){
   if (typeof syncGroupNav === 'function') syncGroupNav(pid);
   if (typeof window.onTabActivated === 'function') window.onTabActivated(pid); // sidebar + Briefing (briefing.js)
   if (pid === 'aiops') AIOps.open();
+  if (pid === 'status') SiteHealth.open();
   if (pid === 'agents') AgentRoom.open(); else AgentRoom.close();
   if (pid === 'newsroom' && typeof initNewsroom === 'function') {
     initNewsroom();
@@ -3184,4 +3185,5 @@ loadPotusSchedule();    sched('POTUS Schedule', loadPotusSchedule,  30*60*1000, 
                         // twice and kept polling the radar proxy every 10s from any tab).
                         sched('Mil Aircraft Map', () => { if (milAirInited && document.getElementById('panel-military')?.classList.contains('active')) loadMilAir(); }, 20*1000, false);
 sched('Status Panel',   renderStatusPanel,      15*1000);
+                        sched('Site Health', () => { if (document.getElementById('panel-status')?.classList.contains('active')) SiteHealth.open(); }, 5*60*1000, false);
 setNextElection();
