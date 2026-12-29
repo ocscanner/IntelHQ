@@ -13,6 +13,7 @@ deals/test
 hq-db
 test
 hq-worker.js
+hq-ops
 worker.js
 package.json
 

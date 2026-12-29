@@ -355,3 +355,17 @@ body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradie
   #hdr .hlinks a{display:none} #hdr .hlinks .hl{min-width:44px;min-height:40px;justify-content:center}
   #global-market{display:none}
 }
+
+/* Site health (Status page) */
+.sh-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;margin-bottom:12px;background:var(--bg3);border:1px solid var(--border);border-left:4px solid var(--sh,var(--muted));border-radius:8px}
+.sh-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px;align-items:start}
+.sh-box{background:var(--bg3);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sh-box h3{font-size:.8rem;padding:8px 12px;margin:0;color:var(--text2);border-bottom:1px solid var(--border)}
+.sh-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border-bottom:1px solid var(--border)}
+.sh-row:last-child{border-bottom:0}
+.sh-dot{width:10px;height:10px;border-radius:50%;background:var(--sh,var(--muted));flex-shrink:0}
+.sh-mid{flex:1;min-width:0}
+.sh-name{font-family:var(--fu);font-weight:600;font-size:.92rem;color:var(--text)}
+.sh-detail{font-family:var(--fm);font-size:.7rem;color:var(--muted);overflow-wrap:anywhere}
+.sh-tag{font-family:var(--fm);font-size:.66rem;color:var(--sh);border:1px solid var(--sh);padding:2px 8px;border-radius:3px;white-space:nowrap}
+.sh-log{margin:10px 0 20px}.sh-log summary{cursor:pointer;font-size:.8rem;color:var(--text2)}.sh-log .sh-detail{padding:4px 0}
