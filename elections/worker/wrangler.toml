@@ -10,11 +10,12 @@ previews = {}
 [observability]
 enabled = true
 
-# Every 5 minutes the Worker downloads whatever state files are due (each state about every 10 minutes).
-# Every minute it checks Decision Desk HQ's Bluesky feed (and AP's, if X_BEARER_TOKEN is set) for race calls
-# and adds them to the desk's call queue. These are 2 of the 5 scheduled triggers a free account allows.
+# FROZEN after the 2026 election was certified: no scheduled runs, so nothing is downloaded, no calls are watched for
+# and nothing is written on a timer. An empty list is what removes the schedule; deleting the line would leave it on.
+# The board keeps serving the saved results, and desk sign-in still works for fixing a call or a count.
+# To run it for another election: crons = ["* * * * *"] and RESULTS_FROZEN = "false".
 [triggers]
-crons = ["* * * * *"]
+crons = []
 
 [vars]
 ELECTION_DATE = "2026-11-03"
@@ -24,6 +25,8 @@ ALLOWED_ORIGINS = "https://hq.ocscanner.media,https://hq-test.ocscanner.media,ht
 # State feeds. States post test numbers in the weeks before an election, so nothing is downloaded or
 # shown before RESULTS_START (3 p.m. Pacific on Nov 3, when the first polls close).
 RESULTS_START = "2026-11-03T23:00:00Z"
+# "true" once the election is over: scheduled runs do nothing and the board says when updates stopped. "false" = running.
+RESULTS_FROZEN = "true"
 # Which states to download: "all", "off", or a list like "AZ,GA,NC"
 STATE_FEEDS = "all"
 # How often each state is refreshed, at most (4 = every 5-minute run, Workers Paid)
