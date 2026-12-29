@@ -255,7 +255,7 @@ Cloudflare's free plan allows 100,000 requests a day **per account** (shared wit
 ## How it's deployed
 
 - **The board** is part of IntelHQ, so it goes live with IntelHQ whenever `main` changes
-  (GitHub Pages at ocscanner.github.io/IntelHQ, and the `intelhq` Cloudflare Worker).
+  (the `intelhq` Cloudflare Worker, at hq.ocscanner.media behind the owner's sign-in).
 - **The results service** (`oc-election-wire` Worker) rebuilds automatically from `main` too:
   Workers & Pages → oc-election-wire → Settings → Builds, root directory `/elections/worker`, deploy
   command `npx wrangler deploy -c wrangler.toml`. The `-c` matters: without it Cloudflare picks up the
@@ -382,13 +382,13 @@ election week should be roughly $10–30), copy its Bearer Token, then in `elect
 
 ## The public site
 
-The public Elections page (ocscanner.github.io/PublicSiteTest/elections.html, later ocscanner.media/elections)
+The public Elections page (ocscanner.media/elections)
 is the same board with no desk sign-in, rehearsal switch or Copy post for X, styled to match the site.
 Your IntelHQ calls, county maps, the CA Props tab and the Orange County tab all appear there within about a minute.
 
 It uses copies of this folder's files, so **when `board.js`, `board.css` or anything in `data/` changes
 here, copy them to the PublicSiteTest repo's `elections/` folder too**: `board.js`, `board.css`,
-`data/us-states.json`, `data/counties/` and `data/districts/`. If the site moves somewhere other than ocscanner.github.io or
+`data/us-states.json`, `data/counties/` and `data/districts/`. If the site moves somewhere other than
 ocscanner.media, add that address to `ALLOWED_ORIGINS` in `wrangler.toml`.
 
 ## Streaming the board on X (broadcast mode)
@@ -422,7 +422,7 @@ With the auto-director on, banners are kept for Orange County calls, withdrawn c
 House seats; Senate, governor and flip calls get their full screen instead. Other House calls appear in
 the latest calls list and the ticker.
 
-**OBS setup:** Sources → + → **Browser** → URL `https://ocscanner.github.io/IntelHQ/elections/broadcast.html`,
+**OBS setup:** Sources → + → **Browser** → URL `https://ocscanner.media/elections/broadcast.html`,
 width 1920, height 1080. In Settings → Video set both resolutions to 1920×1080. Paste the RTMP URL and
 stream key from X Live Studio (x.com/i/live-studio) into Settings → Stream.
 
@@ -440,7 +440,7 @@ stream key from X Live Studio (x.com/i/live-studio) into Settings → Stream.
 **Steering it live:** in OBS, right-click the source → **Interact**. → and ← change screens, Space pauses
 on the current screen, 1–6 jump to a screen, and A turns the auto-director on or off.
 
-If you host the page anywhere other than ocscanner.github.io or ocscanner.media, add that address to
+If you host the page anywhere other than ocscanner.media, add that address to
 `ALLOWED_ORIGINS` in `worker/wrangler.toml`.
 
 ## Candidate names

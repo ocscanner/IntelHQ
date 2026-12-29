@@ -43,11 +43,16 @@ test('other websites are refused', async () => {
 });
 
 test('own sites get data and their origin echoed', async () => {
-  for (const o of [SITE, 'https://www.ocscanner.media', 'https://ocscanner.github.io', 'https://intelhq.ocscannernews.workers.dev', 'https://maxq-space.ocscanner-media.pages.dev', 'https://a1b2c3d4-intelhq.ocscannernews.workers.dev']) {
+  for (const o of [SITE, 'https://www.ocscanner.media', 'https://hq.ocscanner.media', 'https://maxq-space.ocscanner-media.pages.dev']) {
     const r = await call('/flights', { origin: o });
     assert.equal(r.status, 200, o);
     assert.equal(r.headers.get('Access-Control-Allow-Origin'), o);
   }
+});
+
+test('retired IntelHQ addresses are refused', async () => {
+  for (const o of ['https://ocscanner.github.io', 'https://intelhq.ocscannernews.workers.dev', 'https://a1b2c3d4-intelhq.ocscannernews.workers.dev', 'https://hq-test.ocscanner.media'])
+    assert.equal((await call('/flights', { origin: o })).status, 403, o);
 });
 
 test('lookalike origins are refused', async () => {

@@ -54,17 +54,13 @@ const CORS = {
 const ALLOWED_ORIGINS = new Set([
   'https://ocscanner.media',
   'https://www.ocscanner.media',
-  'https://ocscanner.github.io',
-  'https://intelhq.ocscannernews.workers.dev',
   'https://ocscanner-media.pages.dev',
   'https://hq.ocscanner.media',
-  'https://hq-test.ocscanner.media',
   'https://admin.ocscanner.media',
   'https://staging-admin.ocscanner.media',
 ]);
 const ALLOWED_ORIGIN_PATTERNS = [
   /^https:\/\/[a-z0-9-]+\.ocscanner-media\.pages\.dev$/,           // Pages previews
-  /^https:\/\/[a-z0-9-]+-intelhq\.ocscannernews\.workers\.dev$/,   // intelhq preview versions
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,                     // local testing
 ];
 function originAllowed(origin) {
@@ -626,7 +622,7 @@ const ROUTES = {
       try {
         const resp = await fetch(feedUrl, {
           headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; OCScannerIntelHQ/1.0; +https://ocscanner.github.io)',
+            'User-Agent': 'Mozilla/5.0 (compatible; OCScannerIntelHQ/1.0; +https://ocscanner.media)',
             'Accept': 'application/rss+xml, application/xml, text/xml, application/atom+xml, */*',
           },
           signal: AbortSignal.timeout(9000),
