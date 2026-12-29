@@ -50,6 +50,7 @@
   .live{display:flex;align-items:center;gap:10px;font-family:var(--fh);font-weight:700;font-size:28px;letter-spacing:.12em;
     background:#c8102e;color:#fff;padding:6px 16px 4px;border-radius:6px}
   .live i{width:13px;height:13px;border-radius:50%;background:#fff;animation:blink 1.4s infinite}
+  .live.frozen{background:#3a4552}
   .live.sim{background:var(--warn);color:#1a1200}.live.sim i{background:#1a1200}
   @keyframes blink{50%{opacity:.2}}
   .sp{flex:1}
@@ -270,6 +271,7 @@
       detect(b);
       noteCalls(f.items || []); S.feed = f.items || [];
       S.lastOk = Date.now(); S.error = null;
+      if (b.frozen && !SIM) { $('live').className = 'live frozen'; $('live').textContent = 'RESULTS'; document.querySelector('.brand span').textContent = '2026 Midterm Elections · Results'; }   // election over: nothing here is live
     } catch (e) { S.error = 'Reconnecting to the results service…'; }
     buildScenes(); renderSide(); renderScene(); renderTicker(); renderStatus();
   }
@@ -635,7 +637,7 @@
 
   /* ── status + clock ── */
   function renderStatus() {
-    $('updated').textContent = S.error ? S.error : S.lastOk ? `Pacific · updated ${fmtT(S.lastOk)}` : 'Connecting…';
+    $('updated').textContent = S.error ? S.error : S.data?.frozen && !SIM ? 'Results no longer updating' : S.lastOk ? `Pacific · updated ${fmtT(S.lastOk)}` : 'Connecting…';
     $('src').textContent = SIM ? 'REHEARSAL DATA · made-up numbers for testing, not real results'
       : 'Unofficial results · Vote counts from state election offices · Calls by OC Scanner';
   }

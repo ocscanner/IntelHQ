@@ -416,11 +416,11 @@
 
     function renderStatus() {
       const d = S.data;
-      const ago_ = `<span data-r="ago">${S.lastOk ? `Updated ${ago(S.lastOk)}` : 'Connecting…'}</span>`;
+      const ago_ = d?.frozen ? '' : `<span data-r="ago">${S.lastOk ? `Updated ${ago(S.lastOk)}` : 'Connecting…'}</span>`;
       const chimeBtn = `<button type="button" class="eb-sw" data-act="chime" aria-pressed="${S.chime}" title="Play a tone when a race you're watching is called">Chime on watched calls</button>`;
       const refreshBtn = `<button type="button" class="eb-sw" data-act="refresh">Refresh</button>`;
       if (S.pub) {
-        $('status').innerHTML = `<span>Vote counts from state election offices. Race calls by OC Scanner.</span>${ago_}<span class="eb-sp"></span>${chimeBtn}${refreshBtn}`;
+        $('status').innerHTML = `<span>Vote counts from state election offices. Race calls by OC Scanner.${frozenWords(d)}</span>${ago_}<span class="eb-sp"></span>${chimeBtn}${refreshBtn}`;
         return;
       }
       const srcs = d?.sources || [];
@@ -432,7 +432,8 @@
       if (sim) feedHtml = `<span><i class="eb-dot ok"></i>Simulation</span>`;
       else {
         if (ap) feedHtml += `<span title="${esc(ap.error || '')}"><i class="eb-dot ${dot(ap)}"></i>AP${ap.enabled ? '' : ' (off)'}</span>`;
-        if (states.length) {
+        if (d?.frozen) feedHtml += `<span><i class="eb-dot off"></i>${frozenWords(d).trim()}</span>`;
+        else if (states.length) {
           const good = states.filter(s => s.status === 'ok' || s.status === 'partial').length, bad = states.filter(s => s.status === 'error').length;
           const held = states.every(s => s.status === 'waiting');
           const label = held ? `State feeds start ${fmtStart(d.resultsStart)}` : `State feeds: ${good} of ${states.length} reporting${bad ? `, ${bad} failing` : ''}`;
@@ -450,6 +451,9 @@
         ${refreshBtn}`;
       $('status').querySelector('.eb-feeds')?.addEventListener('toggle', e => { S.feedsOpen = e.target.open; });
     }
+
+    // After the election is certified the Worker stops updating (RESULTS_FROZEN) and the board says so
+    const frozenWords = d => d?.frozen ? ` Updates stopped ${new Date(d.frozen).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Some states show partial election-night counts, so check the state’s official results for final numbers.` : '';
 
     function fmtStart(iso) {
       const d = new Date(iso);

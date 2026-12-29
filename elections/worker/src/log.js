@@ -70,10 +70,17 @@ export async function seedKnownGaps(db, now = Date.now()) {
   return addLog(db, KNOWN_GAPS.map(([state, title, detail]) => ({ at: AT, kind: 'known_gap', state, title, detail, source: 'prep' })), now);
 }
 
-export async function listLog(db, limit = 500) {
+// Feed up/down/dark rows are capped on their own: after Nov 2026 they numbered 320,000 and pushed every desk note,
+// typed-in count and unmatched call out of a plain "newest 2,000" list.
+const FEED_KINDS = "('feed_down','feed_up','feed_dark')";
+export async function listLog(db, limit = 500, feedLimit = Math.min(limit, 300)) {
   await ensureLog(db);
   await seedKnownGaps(db);
-  const { results } = await db.prepare('SELECT * FROM issue_log ORDER BY at DESC, id DESC LIMIT ?').bind(limit).all();
+  const [other, feeds] = await Promise.all([
+    db.prepare(`SELECT * FROM issue_log WHERE kind NOT IN ${FEED_KINDS} ORDER BY at DESC, id DESC LIMIT ?`).bind(limit).all(),
+    db.prepare(`SELECT * FROM issue_log WHERE kind IN ${FEED_KINDS} ORDER BY at DESC, id DESC LIMIT ?`).bind(feedLimit).all(),
+  ]);
+  const results = [...other.results, ...feeds.results].sort((a, b) => b.at - a.at || b.id - a.id);
   return results.map(r => ({ id: r.id, at: r.at, kind: r.kind, label: KINDS[r.kind] || r.kind, state: r.state, raceId: r.race_id, title: r.title, detail: r.detail, source: r.source }));
 }
 

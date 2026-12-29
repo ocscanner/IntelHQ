@@ -61,6 +61,18 @@ elections/
   worker/                 the "oc-election-wire" Cloudflare Worker that collects results
 ```
 
+## Frozen after the 2026 election
+
+The results service no longer runs on a timer: `worker/wrangler.toml` has `crons = []` and `RESULTS_FROZEN = "true"`.
+Nothing is downloaded and no calls are watched for. The board keeps serving the saved results and says when updates
+stopped. Desk sign-in still works, so a call or count can be corrected. `board.js`, `board.css` and `broadcast.html`
+match the copies in PublicSiteTest; leave both alone until the 2028 rebuild.
+
+To run it again: `crons = ["* * * * *"]`, `RESULTS_FROZEN = "false"`, then push to `main`.
+
+The older `free-plan-settings` branch is replaced by this. It would have kept checking every minute (refreshing each
+state every 9 minutes) and switched the county maps off.
+
 ## How updates work
 
 The Worker runs on a timer every minute. Each run downloads whichever state files are due
