@@ -14,7 +14,7 @@
  * /mil — military aircraft (ADS-B mil endpoints)
  * /airports?codes=LAX,SNA — FAA NAS status
  * /launches — cached upcoming launches (Launch Library 2)
- * /ai-digest — Claude-powered news digest (POST headlines[])
+ * /ai-digest — read-only scheduled news digest (POST; body ignored)
  * /rss?url=ENCODED — generic RSS/feed proxy (no rate limit)
  */
 
@@ -109,7 +109,6 @@ function jsonResp(data, status = 200, extra = {}) {
 const DIGEST_KEY = 'digest';
 const DIGEST_MEMORY_MS = 5 * 60 * 1000; // re-read KV at most every 5 min per instance
 let DIGEST_CACHE = { text: null, timestamp: 0, readAt: 0 };
-let DIGEST_SEEDING = null; // one first-ever generation at a time, per instance
 
 async function readDigest(env) {
   if (DIGEST_CACHE.text && Date.now() - DIGEST_CACHE.readAt < DIGEST_MEMORY_MS) return DIGEST_CACHE;
@@ -646,25 +645,14 @@ const ROUTES = {
 
     // ── /ai-digest ── (POST; any body is ignored)
     // Serves the scheduled digest from KV. Callers can no longer send headlines or force a
-    // new one: the digest is generated only by the cron schedule (08:00, 14:00, 21:00 PT),
-    // or once if none has ever been stored (first run after deploy).
+    // new one: the cron is the only generator (08:00, 14:00, 21:00 PST).
+    // Until the first scheduled digest is stored, this read-only route returns 503.
     if (url.pathname === '/ai-digest') {
       if (request.method !== 'POST') {
         return jsonResp({ error: 'Use POST' }, 405);
       }
       try {
-        let d = await readDigest(env);
-        if (!d.text && env.ANTHROPIC_API_KEY && env.DIGEST_KV) {
-          // Nothing stored anywhere yet: make the first one (once per instance at a time).
-          if (!DIGEST_SEEDING) {
-            DIGEST_SEEDING = (async () => {
-              const headlines = await collectHeadlines(env);
-              if (headlines.length >= 3) await generateDigest(headlines, env);
-            })().finally(() => { DIGEST_SEEDING = null; });
-          }
-          try { await DIGEST_SEEDING; } catch (e) { console.log('[digest] first generation failed:', e.message); }
-          d = DIGEST_CACHE;
-        }
+        const d = await readDigest(env);
         if (!d.text) {
           return jsonResp({ error: 'Digest not ready yet' }, 503, { 'Cache-Control': 'no-cache' });
         }
