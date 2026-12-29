@@ -91,7 +91,7 @@ const sleeping = (now) => { const { hour } = pacific(now); return hour >= QUIET_
 
 /**
  * Whether this problem may interrupt right now. Sites alert at any hour; the rest waits for 7 AM, and says nothing
- * if it fixed itself by then. FLETC Mode (P29) belongs here: read a mode from `settings` and narrow this.
+ * if it fixed itself by then. Away Mode (P29) belongs here: read a mode from `settings` and narrow this.
  */
 export function mayInterrupt(check, settings, now) {
   return check.group === 'Sites' || check.id === PRACTICE || !sleeping(now);
