@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "intelhq",
   "compatibility_date": "2026-05-30",
+  // HQ answers only at hq.ocscanner.media (custom domain, behind Cloudflare Access). Keep both off here:
+  // a deploy without these lines turns the public workers.dev address back on, whatever the dashboard says.
+  "workers_dev": false,
+  "preview_urls": false,
   "observability": {
     "enabled": true
   },
