@@ -181,3 +181,13 @@ test('Known 2026 state gaps are written into the issue log once, for the 2028 re
   assert.match(logText(first), /Known before election night \(2028 prep\) \(20\)/);
 });
 
+
+test('Feed failures are capped on their own, so they never push desk notes out of the exported log', async () => {
+  const db = memoryD1();
+  await addLog(db, [{ kind: 'note', title: 'Early desk note' }], 1000);
+  await addLog(db, Array.from({ length: 400 }, (_, i) => ({ at: 2000 + i, kind: i % 2 ? 'feed_up' : 'feed_down', state: 'PA', title: `Feed row ${i}` })));
+  const list = await listLog(db, 100);
+  assert.ok(list.some(e => e.title === 'Early desk note'));
+  assert.equal(list.filter(e => e.kind.startsWith('feed_')).length, 100);
+  assert.equal(list.find(e => e.kind.startsWith('feed_')).title, 'Feed row 399');
+});

@@ -64,6 +64,8 @@ const COUNTY_STATES = new Set(['AZ', 'CA', 'CO', 'FL', 'GA', 'IA', 'ID', 'MN', '
 const countiesOn = env => /^(on|true|1|yes)$/i.test(String(env.COUNTY_FEEDS || ''));
 const CACHE_SECONDS = 20;
 const LIVE_SECONDS = 15;   // /v1/live: short enough that calls show quickly, long enough that D1 is read about twice a minute per location
+// Set once an election is over (RESULTS_FROZEN): scheduled runs do nothing and the board says updates have stopped
+const isFrozen = env => /^(on|true|1|yes)$/i.test(String(env.RESULTS_FROZEN || ''));
 const startOf = env => Date.parse(env.RESULTS_START || '2026-11-03T23:00:00Z');
 
 export default {
@@ -146,6 +148,7 @@ const MATCH_RACES = universe.races.map(r => ({ id: r.id, state: r.state, chamber
 const MATCH_PROPS = CA_PROPS.contests.map(c => ({ id: `CA-P${c.id}` }));
 export async function watchRun(env, { now = Date.now(), fetchImpl = fetch } = {}) {
   if (!env.DB) return { skipped: 'no database' };
+  if (isFrozen(env)) return { skipped: 'results frozen' };
   if (now < startOf(env) && env.INGEST_EARLY !== 'true') return { skipped: 'before results start' };
   // Calls posted before results start (primaries, old posts) are ignored
   const out = await runWatch({ env, db: env.DB, races: MATCH_RACES, props: MATCH_PROPS, fetchImpl, now, notBefore: env.INGEST_EARLY === 'true' ? 0 : startOf(env) });
@@ -203,6 +206,7 @@ async function pushAction(env, b) {
 /* ── Scheduled download ── */
 export async function scheduledRun(env, { now = Date.now(), fetchImpl = fetch } = {}) {
   if (!env.DB) return { skipped: 'no database' };
+  if (isFrozen(env)) return { skipped: 'results frozen' };
   if (now < startOf(env) && env.INGEST_EARLY !== 'true') return { skipped: 'before results start' };
   const store = d1Store(env.DB);
   let apUsed = 0;
@@ -280,6 +284,9 @@ async function boardData(env, sim) {
   out.sources = sources;
   out.simulation = sim;
   out.resultsStart = new Date(startOf(env)).toISOString();
+  // When the last download ran, for the board's "Updates stopped …" line
+  const last = Math.max(0, ...sources.map(s => s.fetchedAt || 0));
+  out.frozen = !sim && isFrozen(env) ? new Date(last || startOf(env)).toISOString() : null;
   out.desk = { calls: deskState.calls.size };
   return out;
 }
