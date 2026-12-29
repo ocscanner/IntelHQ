@@ -12,13 +12,13 @@
   // Static files are served as before. hq-worker.js handles /gi/* (Global Intelligence), /ops/digest
   // and /agents/* (Agent Room; needs the Worker secret AGENT_ROOM_GITHUB_TOKEN)
   // and /business/* (Income, analytics, brand deals).
-  // hq-ops/index.js wraps hq-worker.js and adds /ops/health and the schedule (health checks, backups, restore drill).
+  // hq-ops/index.js wraps hq-worker.js and adds /ops/health, /ops/alerts and the schedule (health checks, alerts, backups, restore drill).
   "main": "hq-ops/index.js",
   "triggers": { "crons": ["*/5 * * * *"] },
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/gi/*", "/ops/digest", "/ops/health", "/agents/*", "/business/*"]
+    "run_worker_first": ["/gi/*", "/ops/digest", "/ops/health", "/ops/alerts", "/agents/*", "/business/*"]
   },
   // Global Intelligence (workers/ocs-global-intel). Deploy that Worker before this one.
   "services": [
@@ -31,6 +31,8 @@
   ],
   // Private bucket for every backup (also written by Command Center) and the saved health state.
   "r2_buckets": [{ "binding": "BACKUP_BUCKET", "bucket_name": "ocscanner-backups" }],
+  // Backup path for alerts, and the morning summary (hq-ops/alerts.js). Free: only reaches addresses verified in Email Routing.
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerts@ocscanner.media"] }],
   // Income, analytics and brand deals (hq-db/schema.sql). Reached only through /business/sync.
   "d1_databases": [
     { "binding": "HQ_DB", "database_name": "hq-business", "database_id": "1099e281-67da-4745-81d7-3b93cbf6f7cd" },
