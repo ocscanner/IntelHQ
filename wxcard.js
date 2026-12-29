@@ -132,6 +132,10 @@
   const alertChips = (kinds) => kinds.map((k) => ({ label: k.event, value: k.when, color: k.color }));
   const alertAreas = (kinds) => kinds.flatMap((k) => k.geoms.map((geom) => ({ geom, color: k.color })));
 
+  // Fires worth a label on a published image: 10+ acres, or a named new one in Orange County. The live
+  // feed also lists tiny unsized calls under dispatch numbers ("LAC-472699"), which would only confuse.
+  const mapFires = (fires) => (fires || []).filter((f) => (f.acres || 0) >= 10 || (/^orange$/i.test(f.county || '') && !/\d{4,}/.test(f.name || '')));
+
   // ── Radar image: names and caption ───────────────────────────────────────
   // What the radar map is showing, from its bounds [w,s,e,n].
   function placeName(b) {
@@ -236,7 +240,7 @@
     return [w, s, e, n];
   }
 
-  const pure = { W, H, alertTiming, timingText, dateClock, HAZARD_COLORS, hazardColor, warningType, textOn, shortAreas, office, alertCaption, fireCaption, stormCaption, placeName, groupAlerts, radarCaption, forecastDays, forecastCaption, skyIcon, fitView, bboxOf, clampBbox, lon2x, lat2y, OC_BBOX, MAP_AREA };
+  const pure = { W, H, alertTiming, timingText, dateClock, HAZARD_COLORS, hazardColor, warningType, textOn, shortAreas, office, alertCaption, fireCaption, stormCaption, placeName, mapFires, groupAlerts, radarCaption, forecastDays, forecastCaption, skyIcon, fitView, bboxOf, clampBbox, lon2x, lat2y, OC_BBOX, MAP_AREA };
 
   // Node (tests) stops here.
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = pure; return; }
@@ -636,7 +640,7 @@
     return Object.assign(res, { caption: fireCaption(f), filename: `ocscanner-fire-${slug(f.name)}-${stamp()}.png`, alt: `Map of the ${f.name} fire${f.county ? ' in ' + f.county + ' County' : ''}.` });
   }
 
-  // extra (from the Storm Index page): { alerts: see groupAlerts, fires: [{name, lon, lat}] }
+  // extra (from the Storm Index page): { alerts: see groupAlerts, fires: [{name, lon, lat, acres, county}] }
   async function stormCard(s, stations, extra) {
     const x2 = Object.assign({ alerts: [], fires: [] }, extra);
     const kinds = groupAlerts(x2.alerts).slice(0, 6);
@@ -648,7 +652,7 @@
     const pts = (stations || []).filter((x) => x.lon !== undefined && x.lat !== undefined && x.lon !== null).map((x) => ({
       lon: x.lon, lat: x.lat, color: STC[x.status] || STC.off,
       label: x.status === 'crit' || x.status === 'warn' ? `${x.gust ? 'gust ' + Math.round(x.gust) : 'wind ' + Math.round(x.wind || 0)} mph${x.rh !== null && x.rh !== undefined ? ' · ' + Math.round(x.rh) + '% RH' : ''}` : '',
-    })).concat(x2.fires.map((f) => ({ lon: f.lon, lat: f.lat, color: '#ff7a2f', label: /fire$/i.test(f.name) ? f.name : f.name + ' Fire' })));
+    })).concat(mapFires(x2.fires).map((f) => ({ lon: f.lon, lat: f.lat, color: '#ff7a2f', label: /fire$/i.test(f.name) ? f.name : f.name + ' Fire' })));
     const res = await render({
       color, tag: label, kicker: 'Storm Index', title: `Orange County conditions: ${label}`,
       subtitle: !s.crit && !s.warn && x2.alerts.length ? `${x2.alerts.length} NWS alert${x2.alerts.length > 1 ? 's' : ''} for Orange County` : `${s.crit} critical · ${s.warn} elevated of ${s.total} stations`,

@@ -356,7 +356,7 @@ function wxSetLocation(lat, lon, name){
   if (nameEl) nameEl.textContent = name;
   // Re-center the SoCal radar (wx-radar.html) on the new location
   const frame = document.getElementById('wx-radar-frame');
-  if (frame) frame.src = `wx-radar.html?embed=1&v=2&lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&z=8`;
+  if (frame) frame.src = `wx-radar.html?embed=1&v=3&lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&z=8`;
   loadWeather();
 }
 
