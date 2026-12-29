@@ -2,9 +2,9 @@ name: HQ health and backup tests
 
 on:
   push:
-    paths: ['hq-ops/**', 'hq-worker.js', 'hq-db/**', 'site-health.js', 'test/hq-ops.test.mjs', 'test/hq-alerts.test.mjs', 'elections/worker/src/push.js', '.github/workflows/hq-ops-tests.yml']
+    paths: ['hq-ops/**', 'hq-worker.js', 'hq-db/**', 'site-health.js', 'test/hq-ops.test.mjs', 'test/hq-alerts.test.mjs', 'test/weather-drafts.test.mjs', 'elections/worker/src/push.js', '.github/workflows/hq-ops-tests.yml']
   pull_request:
-    paths: ['hq-ops/**', 'hq-worker.js', 'hq-db/**', 'site-health.js', 'test/hq-ops.test.mjs', 'test/hq-alerts.test.mjs', 'elections/worker/src/push.js']
+    paths: ['hq-ops/**', 'hq-worker.js', 'hq-db/**', 'site-health.js', 'test/hq-ops.test.mjs', 'test/hq-alerts.test.mjs', 'test/weather-drafts.test.mjs', 'elections/worker/src/push.js']
   workflow_dispatch:
 
 permissions:
@@ -18,4 +18,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test test/hq-ops.test.mjs test/hq-alerts.test.mjs
+      - run: node --test test/hq-ops.test.mjs test/hq-alerts.test.mjs test/weather-drafts.test.mjs
