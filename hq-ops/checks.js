@@ -5,6 +5,7 @@
  */
 import { SOURCES, listBackups } from './backup.js';
 import { readDrills, DRILL_EVERY_DAYS } from './drill.js';
+import { practiceCheck, PRACTICE } from './alerts.js';
 
 const HOUR = 3600000;
 const ok = (detail) => ({ state: 'ok', detail }), warn = (detail) => ({ state: 'warn', detail }), down = (detail) => ({ state: 'down', detail }), off = (detail) => ({ state: 'off', detail });
@@ -71,6 +72,7 @@ export const CHECKS = [
     const live = await env.LIVERY_KV.get('live', 'json');
     return byAge(live?.updated, now, 3 * HOUR, 24 * HOUR, 'Last good check');
   } },
+  { id: PRACTICE, group: 'Services', label: 'Practice alert', run: practiceCheck },
   ...SOURCES.map((s) => ({ id: 'backup-' + s.id, group: 'Backups', label: s.label, async run(env, now) {
     if (!env.BACKUP_BUCKET) return off('No backup storage connected');
     const list = await listBackups(env.BACKUP_BUCKET, s.prefix), last = list.at(-1), before = list.at(-2);
@@ -106,7 +108,7 @@ export async function readState(bucket) {
 
 /**
  * Folds fresh results into the saved state. A change counts only when two checks in a row agree, so one slow answer
- * isn't an outage. `events` lists confirmed changes, newest first: P32's exception alerts can read them.
+ * isn't an outage. `events` lists confirmed changes, newest first. Phone alerts (alerts.js) are sent from this state.
  */
 export function mergeState(prev, results, now) {
   const at = new Date(now).toISOString(), events = [], checks = {};
