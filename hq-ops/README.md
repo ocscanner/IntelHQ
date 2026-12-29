@@ -1,6 +1,6 @@
 # hq-ops: site health, alerts, backups and restore drills
 
-Roadmap P13 and P32. Part of the `intelhq` Worker (`index.js` wraps `hq-worker.js`), so merging to `main` publishes it. It runs
+Roadmap P13, P29 and P32. Part of the `intelhq` Worker (`index.js` wraps `hq-worker.js`), so merging to `main` publishes it. It runs
 every 5 minutes whether or not HQ is open. No AI calls, no secrets. Shown in HQ under System → Status → **Site health**.
 
 | What | When (Pacific) | Where |
@@ -33,13 +33,36 @@ Turned on per device under Status → Site health → **Phone alerts**. On an iP
 - **Warnings and recoveries** are only in the morning summary, which goes by email if one is set, otherwise as a phone alert.
 - **Email is the backup path**, used only when no phone accepted the alert. It must be a verified destination address in
   Cloudflare Email Routing, which makes it free.
-- **Practice** makes a pretend check fail for 25 minutes, through the same path as a real one. This is the FLETC drill's
+- **Practice** makes a pretend check fail for 25 minutes, through the same path as a real one. This is the drill's
   "a forced feed failure sends exactly one alert".
 - **What it can't tell you:** if HQ's Worker or the private bucket itself stops, no alert can be sent. The missing morning
   summary is the sign.
 - The signing key is copied once from the election database, because a browser allows one key per app and the Elections desk
   alerts already use it. The sending code is `elections/worker/src/push.js`; keep that file if the election service is retired.
-- FLETC Mode (P29) belongs in `mayInterrupt()`.
+- Away Mode narrows this further: see below.
+
+## Away Mode
+
+The switch for the weeks the owner is away (`mode.js`, saved in `health/mode.json`). Status → Site health → **Away Mode**.
+
+| | Normal | Away Mode |
+| --- | --- | --- |
+| Alert at once | Anything down (11 PM to 7 AM, only sites) | Only a site outage or failed publishing, at any hour |
+| Morning summary | Every day | Sundays, and any morning something is down |
+| Command Center emails | Approval reminder daily, agent recap twice a week | Both on Sunday only. The failed-post email is unchanged |
+| Automatic social posts | As set in Command Center | Wait for the owner's approval |
+| AI-written stories on a schedule | Publish on time | Publish only if a person approved that exact version, otherwise held |
+| Posts and stories already approved | Go out on time | Go out on time |
+
+- **Dates** start and end it by themselves (Pacific days, both included). Nothing starts until dates are saved or it is turned on.
+- **By hand** always wins: on before the dates (for the drill) still ends on the last day; off before them doesn't cancel them;
+  off during them stays off.
+- **Override:** "Normal for 24 hours" brings everything back, then it goes quiet again by itself. The owner can also publish a held
+  story, approve or pause posts, or put up the banner at any time without touching the mode.
+- **Command Center** reads `active` every few minutes (OCScanner-Admin `worker/away-mode.ts`) and reports back in
+  `health/command-center.json`, shown as **Publishing schedule**. A failed scheduled story, or 3 hours without a report, is a real alert.
+- If the mode can't be read, HQ stays loud and Command Center holds automatic posts.
+- **Drill:** turn it on, press Practice (exactly one alert should arrive), press "Normal for 24 hours", then turn it off.
 
 ## Restoring for real
 
@@ -55,4 +78,4 @@ Never commit a backup: this repository is public. The election one holds the pho
 
 ## Undo
 
-Revert the merge. Backups already made stay in the bucket. Tests: `node --test test/hq-ops.test.mjs test/hq-alerts.test.mjs`.
+Revert the merge. Backups already made stay in the bucket. Tests: `node --test test/hq-ops.test.mjs test/hq-alerts.test.mjs test/hq-mode.test.mjs`.

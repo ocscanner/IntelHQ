@@ -85,9 +85,31 @@
   // The browser's own subscription stays: the Elections desk alerts share it.
   const turnOff = () => act(async () => { await api({ action: 'unsubscribe', endpoint: alerts.here }); localStorage.removeItem(ON); }, 'Alerts are off on this device.');
 
+  /* ── Away Mode: the switch, its dates and the 24-hour override. Kept by hq-ops/mode.js; Command Center follows it. ── */
+  const dayName = (day) => new Date(day + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+  /** The status line for the mode: { name, detail }. */
+  function modeText(m) {
+    if (m.overrideUntil) return { name: 'Back to normal for now', detail: `Quiet again ${when(m.overrideUntil)}.` };
+    if (m.active) return { name: `On${m.until ? ` until ${dayName(m.until)}` : ' until you turn it off'}`, detail: 'Alerts only for outages and failed publishing. Nothing new posts without your approval. Summary on Sundays, or when something is down.' };
+    return { name: 'Off', detail: m.startsOn ? `Starts by itself ${dayName(m.startsOn)} and ends after ${dayName(m.to)}.` : 'While you are away: only outages and failed publishing reach you, and automatic posts wait for you.' };
+  }
+  function drawMode(m, line, btn) {
+    const card = el('div', 'sh-box'); card.append(el('h3', '', 'Away Mode'));
+    const set = (body, done) => () => act(() => api({ action: 'mode', ...body }), done);
+    const { name, detail } = modeText(m), on = m.active || m.overrideUntil;
+    card.append(line(name, detail, on ? btn('Turn off', set({ set: 'off' }, 'Away Mode is off.')) : btn('Turn on', set({ set: 'on' }, 'Away Mode is on.'))));
+    if (m.overrideUntil) card.append(line('Quiet again now', 'Ends the 24 hours early.', btn('Go quiet', set({ set: 'quiet' }, 'Away Mode is on.'))));
+    else if (m.active) card.append(line('Need everything back?', 'Normal alerts for 24 hours, then quiet again.', btn('Normal for 24 hours', set({ set: 'normal' }, 'Back to normal for 24 hours.'))));
+    const day = (id, label, value) => { const i = el('input', 'sh-email sh-day'); i.id = id; i.type = 'date'; i.value = value; i.disabled = busy; i.setAttribute('aria-label', label); return i; };
+    const from = day('sh-from', 'First day', m.from || ''), to = day('sh-to', 'Last day', m.to || '');
+    card.append(line('Dates', m.from ? 'Starts and ends by itself.' : 'Pick a first and last day, and it starts and ends by itself.', from, to, btn('Save dates', saveDates(from, to))));
+    function saveDates(a, b) { return () => { const dates = { set: 'dates', from: a.value, to: b.value }; a.blur(); b.blur(); act(() => api({ action: 'mode', ...dates }), dates.from ? 'Dates saved.' : 'Dates cleared.'); }; }
+    return card;
+  }
+
   function drawAlerts() {
     const box = document.getElementById('sh-alerts'); if (!box) return;
-    const typing = document.getElementById('sh-email'); if (typing && document.activeElement === typing && !busy) return; // don't wipe what is being typed
+    const typing = document.getElementById('sh-email'); if (!busy && [typing, ...document.querySelectorAll('.sh-day')].some((i) => i && document.activeElement === i)) return; // don't wipe what is being typed
     const btn = (text, run) => { const b = el('button', 'rbtn', text); b.type = 'button'; b.disabled = busy; b.addEventListener('click', run); return b; };
     const line = (name, detail, ...controls) => { const r = el('div', 'sh-row'), mid = el('div', 'sh-mid'); mid.append(el('div', 'sh-name', name), el('div', 'sh-detail', detail)); r.append(mid, ...controls); return r; };
     const card = el('div', 'sh-box'); card.append(el('h3', '', 'Phone alerts'));
@@ -101,13 +123,13 @@
       const email = el('input', 'sh-email'); email.id = 'sh-email'; email.type = 'email'; email.value = alerts.email; email.placeholder = 'you@example.com'; email.setAttribute('aria-label', 'Backup email'); email.disabled = busy;
       const saveEmail = () => { const to = email.value.trim(); email.blur(); act(async () => { await api({ action: 'settings', email: to }); if (to) { try { await api({ action: 'test', to: 'email' }); } catch (e) { throw new Error(`Saved, but the test email failed: ${e.message}`); } } }, to ? 'Saved. A test email is on its way.' : 'Backup email removed.'); };
       card.append(line('Backup email', 'Used if no phone can be reached, and for the morning summary.', email, btn('Save', saveEmail)));
-      card.append(line('Morning summary', alerts.summary ? `Every day at 7 AM, ${alerts.email ? 'by email' : 'as a phone alert'}. If it stops coming, the checks have stopped.` : 'Off.', btn(alerts.summary ? 'Turn off' : 'Turn on', () => act(() => api({ action: 'settings', summary: !alerts.summary }), alerts.summary ? 'Morning summary is off.' : 'Morning summary is on.'))));
+      card.append(line('Morning summary', alerts.summary ? `${alerts.mode && alerts.mode.active ? 'Sundays at 7 AM, and any morning something is down' : 'Every day at 7 AM'}, ${alerts.email ? 'by email' : 'as a phone alert'}. If it stops coming, the checks have stopped.` : 'Off.', btn(alerts.summary ? 'Turn off' : 'Turn on', () => act(() => api({ action: 'settings', summary: !alerts.summary }), alerts.summary ? 'Morning summary is off.' : 'Morning summary is on.'))));
       card.append(alerts.practiceUntil ? line('Practice running', 'One alert should arrive within 10 minutes. Only one.') : line('Practice', 'Pretend something broke, to check that exactly one alert arrives.', btn('Start', () => act(() => api({ action: 'practice' }), 'Practice started.'))));
       const last = alerts.recent[0];
       if (last) card.append(line('Last sent', `${when(last.at)} · ${last.title} · ${last.via ? 'by ' + last.via : 'not delivered: ' + last.error}`));
     }
     if (note) { const n = el('div', 'sh-note', note); n.setAttribute('role', 'status'); card.append(n); }
-    box.replaceChildren(card);
+    box.replaceChildren(card, ...(alerts && alerts.mode ? [drawMode(alerts.mode, line, btn)] : []));
   }
 
   let pending = null;
@@ -121,5 +143,5 @@
       } catch (e) { render(null, /^S/.test(e.message) ? e.message : 'Site health could not be loaded.'); }
     })().finally(() => { pending = null; }));
   }
-  root.SiteHealth = { summary, render, open };
+  root.SiteHealth = { summary, modeText, render, open };
 })(typeof window === 'undefined' ? globalThis : window);

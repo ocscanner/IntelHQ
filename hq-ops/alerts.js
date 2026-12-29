@@ -8,14 +8,16 @@
  */
 import { newKeys, sendOne, validEndpoint, unb64u } from '../elections/worker/src/push.js';
 import { pacific } from './backup.js';
+import { quietNow, readMode, setMode, niceDay } from './mode.js';
 
-const SETTINGS = 'health/alert-settings.json', LOG = 'health/alert-log.json';
+export const SETTINGS = 'health/alert-settings.json';
+const LOG = 'health/alert-log.json';
 const HOUR = 3600000, FROM = 'alerts@ocscanner.media', PAGE = 'https://hq.ocscanner.media/hq.html#status';
 export const SUMMARY_HOUR = 7, QUIET_FROM = 23, REPEAT_AFTER = 6 * HOUR, PRACTICE = 'practice', PRACTICE_FOR = 25 * 60000;
 const MAX_DEVICES = 10;
 
 /* ── Saved files. Writes fail if someone else changed the file first, so two runs can't both send. ── */
-async function load(bucket, key) {
+export async function load(bucket, key) {
   const o = await bucket.get(key);
   return { data: o ? await o.json() : {}, etag: o ? o.etag : null };
 }
@@ -24,7 +26,7 @@ const store = (bucket, key, data, etag) => bucket.put(key, JSON.stringify(data),
   httpMetadata: { contentType: 'application/json' },
 });
 /** Read, change, write; tries again if the file changed in between. */
-async function change(bucket, key, edit) {
+export async function change(bucket, key, edit) {
   for (let i = 0; i < 4; i++) {
     const { data, etag } = await load(bucket, key);
     const next = edit(data);
@@ -91,10 +93,12 @@ const sleeping = (now) => { const { hour } = pacific(now); return hour >= QUIET_
 
 /**
  * Whether this problem may interrupt right now. Sites alert at any hour; the rest waits for 7 AM, and says nothing
- * if it fixed itself by then. FLETC Mode (P29) belongs here: read a mode from `settings` and narrow this.
+ * if it fixed itself by then. In Away Mode (P29) only a site outage or failed publishing interrupts, at any hour;
+ * the rest is in the summary.
  */
 export function mayInterrupt(check, settings, now) {
-  return check.group === 'Sites' || check.id === PRACTICE || !sleeping(now);
+  if (check.group === 'Sites' || check.id === PRACTICE) return true;
+  return settings.quiet ? check.id === 'publishing' : !sleeping(now);
 }
 
 /** Checks that are down, confirmed, and not already alerted. A flapping one alerts at most once in 6 hours. */
@@ -120,7 +124,11 @@ export function alertMessage(list) {
 }
 
 const WORD = { ok: 'working', warn: 'needs a look', down: 'down', off: 'not set up' };
-export function summaryMessage(state, now) {
+/** Every morning; in Away Mode only on Sunday, or while something is down. */
+export const summaryToday = (state, quiet, now) => !quiet || new Date(now).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short' }) === 'Sun'
+  || Object.values(state.checks).some((c) => c.state === 'down' && c.id !== PRACTICE);
+
+export function summaryMessage(state, now, mode = {}) {
   const checks = Object.values(state.checks).filter((c) => c.id !== PRACTICE);
   const bad = checks.filter((c) => c.state === 'down' || c.state === 'warn').sort((a, b) => (a.state === 'down' ? 0 : 1) - (b.state === 'down' ? 0 : 1));
   const recent = state.events.filter((e) => e.id !== PRACTICE && now - Date.parse(e.at) < 24 * HOUR), good = checks.filter((c) => c.state === 'ok').length;
@@ -133,7 +141,8 @@ export function summaryMessage(state, now) {
       bad.length ? 'NEEDS A LOOK\n' + bad.map((c) => `- ${nameOf(c)}: ${WORD[c.state]}. ${c.detail}. Since ${clock(c.since)}.`).join('\n') : `Everything is working. ${good} checks passed.`,
       'LAST 24 HOURS\n' + (recent.length ? recent.slice(0, 25).map((e) => `- ${clock(e.at)}: ${nameOf(e)} went from ${WORD[e.from]} to ${WORD[e.to]}. ${e.detail}`).join('\n') : '- No changes.'),
       'BACKUPS\n' + backups.map((c) => `- ${nameOf(c)}: ${c.detail}`).join('\n'),
-      'This comes every morning. If it stops coming, the checks themselves have stopped.',
+      mode.active ? `Away Mode is on${mode.until ? ` until ${niceDay(mode.until)}` : ''}. This comes on Sundays, and any morning something is down. If a Sunday passes without it, the checks themselves have stopped.`
+        : 'This comes every morning. If it stops coming, the checks themselves have stopped.',
     ].join('\n\n'),
     tag: 'hq-summary',
   };
@@ -143,8 +152,9 @@ export function summaryMessage(state, now) {
 export async function sendDue(env, state, now) {
   const bucket = env.BACKUP_BUCKET;
   if (!bucket || !state) return null;
-  const { data: settings } = await load(bucket, SETTINGS);
-  if (!settings.devices?.length && !(settings.email && env.EMAIL)) return null; // nowhere to send yet
+  const { data: saved } = await load(bucket, SETTINGS);
+  if (!saved.devices?.length && !(saved.email && env.EMAIL)) return null; // nowhere to send yet
+  const mode = await quietNow(bucket, now), settings = { ...saved, quiet: mode.active };
   const { data: log, etag } = await load(bucket, LOG);
   const alerted = log.alerted || {}, { day, hour } = pacific(now), out = {};
 
@@ -154,7 +164,7 @@ export async function sendDue(env, state, now) {
   for (const list of [due.filter((c) => c.id !== PRACTICE), due.filter((c) => c.id === PRACTICE)]) {
     if (list.length) jobs.push({ kind: 'alert', ids: list.map((c) => c.id), message: alertMessage(list) });
   }
-  if (settings.summary !== false && log.summaryDay !== day && hour >= SUMMARY_HOUR && hour < SUMMARY_HOUR + 3) jobs.push({ kind: 'summary', message: summaryMessage(state, now) });
+  if (settings.summary !== false && log.summaryDay !== day && hour >= SUMMARY_HOUR && hour < SUMMARY_HOUR + 3 && summaryToday(state, mode.active, now)) jobs.push({ kind: 'summary', message: summaryMessage(state, now, mode) });
   if (!jobs.length) return null;
 
   const claimed = { ...log, alerted: { ...alerted } };
@@ -188,9 +198,9 @@ export async function practiceCheck(env, now) {
 export async function alertsRoute(request, url, env, reply, now = Date.now()) {
   const bucket = env.BACKUP_BUCKET;
   if (request.method === 'GET') {
-    const [s, { data: log }] = await Promise.all([ensureKey(env), load(bucket, LOG)]);
+    const [s, { data: log }, mode] = await Promise.all([ensureKey(env), load(bucket, LOG), readMode(bucket, now)]);
     return reply({ publicKey: s.key.publicKey, devices: (s.devices || []).map(({ endpoint, label, lastOk, lastError }) => ({ endpoint, label, lastOk, lastError })),
-      email: s.email || '', summary: s.summary !== false, practiceUntil: now < (s.practiceUntil || 0) ? s.practiceUntil : null, recent: (log.recent || []).slice(0, 5) });
+      email: s.email || '', summary: s.summary !== false, practiceUntil: now < (s.practiceUntil || 0) ? s.practiceUntil : null, recent: (log.recent || []).slice(0, 5), mode });
   }
   if (request.method !== 'POST') return reply({ error: 'Method not allowed' }, 405);
   // A page on another site can't set these two.
@@ -223,6 +233,10 @@ export async function alertsRoute(request, url, env, reply, now = Date.now()) {
     if (email && !/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(email)) return reply({ error: "That email address doesn't look right" }, 400);
     await change(bucket, SETTINGS, (s) => ({ ...s, ...(email !== undefined ? { email } : {}), ...(typeof b.summary === 'boolean' ? { summary: b.summary } : {}) }));
     return reply({ ok: true });
+  }
+  if (b.action === 'mode') {
+    const problem = await setMode(bucket, b, now);
+    return problem ? reply({ error: problem }, 400) : reply({ ok: true });
   }
   if (b.action === 'test') {
     // Checks one path at a time, so a working phone can't hide a broken email.
