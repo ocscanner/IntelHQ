@@ -1,6 +1,6 @@
 // OC Scanner · Intel HQ — Service Worker
 // Bump CACHE_VERSION any time you deploy updates to force a cache refresh
-const CACHE_VERSION = 'inthq-v37-site-health';
+const CACHE_VERSION = 'inthq-v38-share-images';
 
 // Paths are relative to this file, so the same code works at hq.ocscanner.media/
 // and at the old ocscanner.github.io/IntelHQ/ address.
@@ -15,6 +15,9 @@ const STATIC_ASSETS = [
   './agent-room.js',
   './agent-room.css',
   './newsroom.css',
+  './wxcard.js',
+  './share-image.js',
+  './share-image.css',
   './newsroom.js',
   './global-intel.js',
   './global-intel.css',
