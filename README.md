@@ -42,6 +42,11 @@ the existing live monitoring tools:
 - Permanent publication IDs and a timestamped audit log
 - JSON backup and restore
 
+**The website desk** is the front of the Newsroom: To Approve, Write, On the Site, and Banner & Ticker. It runs
+ocscanner.media through Command Center's publishing API (`site-desk.js`, `/site/*` in `hq-worker.js`), so stories live in
+Command Center and every publish needs a second press. **Draft** on a news item or a Briefing alert starts a website story
+with its source filled in. The tools listed above are under **More**.
+
 Newsroom stories, tasks, briefings and weekly reviews are saved to HQ's private database (see
 [`income/README.md`](income/README.md)); the discovery inbox stays on each device. For an extra copy, use the
 **Backup** action regularly, especially before clearing browser data or moving

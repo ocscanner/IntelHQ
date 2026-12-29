@@ -7,19 +7,21 @@
   },
   // Static files are served as before. hq-worker.js handles /gi/* (Global Intelligence), /ops/digest
   // and /agents/* (Agent Room; needs the Worker secret AGENT_ROOM_GITHUB_TOKEN)
-  // and /business/* (Income, analytics, brand deals).
+  // and /business/* (Income, analytics, brand deals) and /site/* (the website desk).
   // hq-ops/index.js wraps hq-worker.js and adds /ops/health and the schedule (health checks, backups, restore drill).
   "main": "hq-ops/index.js",
   "triggers": { "crons": ["*/5 * * * *"] },
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/gi/*", "/ops/digest", "/ops/health", "/agents/*", "/business/*"]
+    "run_worker_first": ["/gi/*", "/ops/digest", "/ops/health", "/agents/*", "/business/*", "/site/*"]
   },
   // Global Intelligence (workers/ocs-global-intel). Deploy that Worker before this one.
   "services": [
     { "binding": "GLOBAL_INTEL", "service": "ocs-global-intel" },
-    { "binding": "RADAR", "service": "oc-radar-proxy" }
+    { "binding": "RADAR", "service": "oc-radar-proxy" },
+    // The website desk. HqSite is a private entrypoint in OCScanner-Admin (worker/hq/site.ts): deploy that first.
+    { "binding": "COMMAND_CENTER", "service": "ocscanner-command-center-production", "entrypoint": "HqSite" }
   ],
   "kv_namespaces": [
     { "binding": "DIGEST_KV", "id": "f095fba0832344e8826d8f33f22f212e" },

@@ -50,7 +50,8 @@ const state=page=>page.evaluate(store=>JSON.parse(localStorage.getItem(store)),s
 const title=page=>page.locator('#nr-desk-title');
 const body=page=>page.locator('#nr-desk-body');
 const feedback=page=>page.locator('#nr-desk-feedback').innerText();
-const desk=(page,view)=>page.locator('.nr-editor-nav [data-nr-view="'+view+'"]').click();
+// The HQ-only tools sit under More.
+const desk=async(page,view)=>{await page.locator('.nr-more').evaluate(el=>{el.open=true;});await page.locator('.nr-editor-nav [data-nr-view="'+view+'"]').click();};
 const button=(page,name)=>page.locator('#nr-desk-form').getByRole('button',{name,exact:true});
 
 test('mobile: headline and story are enough to save a draft and reopen it after reload',async()=>{
@@ -65,7 +66,7 @@ test('mobile: headline and story are enough to save a draft and reopen it after 
     await button(f.page,'Save Draft').click();
     assert.equal((await state(f.page)).stories[0].status,'drafting');
     assert.equal((await state(f.page)).briefings.length,0);
-    assert.match(await feedback(f.page),/Saved on this device/);
+    assert.match(await feedback(f.page),/^Saved/);
     await f.open();
     await desk(f.page,'write');
     await f.page.getByRole('button',{name:'Open A local story'}).click();
@@ -135,7 +136,7 @@ test('contributor labels show up in review and another tab cannot overwrite curr
       current.stories[0].title='Updated in another tab';localStorage.setItem(store,JSON.stringify(current));
     },store);
     await button(f.page,'Save Draft').click();
-    assert.match(await feedback(f.page),/changed in another tab/);
+    assert.match(await feedback(f.page),/This story changed/);
     assert.equal((await state(f.page)).stories[0].title,'Updated in another tab');
     assert.deepEqual(f.errors,[]);assert.deepEqual(f.writes,[]);
   }finally{await f.ctx.close();}
@@ -149,6 +150,7 @@ test('existing Discovery review and approved roundup records remain intact',asyn
       email:{content:'Old newsletter'},x:{content:'Old thread'},instagram:{content:'Old caption'}}}]});
   try{
     await f.open();
+    await desk(f.page,'reviews');
     assert.match(await f.page.locator('#nr-review-queue').innerText(),/Discovery item/);
     await f.page.getByRole('button',{name:'Review Older review item'}).click();
     assert.equal(await body(f.page).inputValue(),'Existing text.');
@@ -166,6 +168,7 @@ test('legacy working notes stay private and the original saved notes are not rew
     tasks:[],briefings:[]});
   try{
     await f.open();
+    await desk(f.page,'reviews');
     await f.page.getByRole('button',{name:'Review Older draft'}).click();
     assert.equal(await body(f.page).inputValue(),'Public draft paragraph.\n\nReported public fact.');
     assert.equal(await f.page.locator('#nr-desk-working-notes').getAttribute('open'),null);

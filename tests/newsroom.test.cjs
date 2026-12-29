@@ -64,12 +64,11 @@ test('opening existing saved data preserves roundup and single-story editions; J
 });
 
 if (process.env.INTELHQ_COMPAT_ONLY !== '1') {
-  test('Review Submissions opens first; writing and drafts stay visible with legacy tools under More', () => {
-    assert.match(html, /data-nr-view="reviews" type="button">Review Submissions/);
-    assert.match(html, /data-nr-view="write" type="button">Write a Story/);
-    assert.match(html, /class="nr-view active" id="nr-view-reviews"/);
-    assert.match(html, /<summary>More<\/summary>[\s\S]*?data-nr-view="digest"/);
-    assert.match(html, /data-nr-view="distribution" type="button">Drafts/);
+  test('the website desk opens first, with every older tool under More', () => {
+    assert.match(html, /class="nr-view active" id="nr-view-site-approve"/);
+    const [front, more] = html.split('<summary>More</summary>');
+    for (const view of ['site-approve', 'site-write', 'site-live', 'site-breaking']) assert.ok(front.includes(`class="nr-tab${view === 'site-approve' ? ' active' : ''}" data-nr-view="${view}"`), view);
+    for (const view of ['write', 'reviews', 'distribution', 'digest', 'discovery', 'queue']) assert.ok(more.includes(`data-nr-view="${view}" type="button"`), view);
   });
 
   test('Ready action and legacy stage selector reject the same incomplete stories', () => {

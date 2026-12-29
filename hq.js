@@ -96,7 +96,10 @@ function appendNewsroomTrackable(container,card,item,topic){
       btn.textContent='✓ Tracked';btn.disabled=true;
     }
   });
-  wrap.appendChild(card);wrap.appendChild(btn);container.appendChild(wrap);
+  const draft=document.createElement('button');draft.type='button';draft.className='news-track-btn news-draft-btn';draft.textContent='✎ Draft';
+  draft.title='Start a website story from this, with its link as the source';
+  draft.addEventListener('click',()=>window.SiteDesk&&window.SiteDesk.draft({title:item.title,url:item.link||item.url||'',source:item.src||item.source||''}));
+  wrap.appendChild(card);wrap.appendChild(btn);wrap.appendChild(draft);container.appendChild(wrap);
 }
 function fmt(date,tz,secs){
   return date.toLocaleTimeString('en-US',{timeZone:tz,hour12:false,hour:'2-digit',minute:'2-digit',...(secs?{second:'2-digit'}:{})});
@@ -3049,6 +3052,7 @@ function openHashTab(){
 }
 window.addEventListener('hashchange', openHashTab);
 setTimeout(() => AgentRoom.peek(), 4000); // Count for the Agent Room menu item.
+setTimeout(() => window.SiteDesk && SiteDesk.peek(), 4500); // Count for Newsroom: To approve.
 openHashTab();
 
 /* ══════════════════════════════════════

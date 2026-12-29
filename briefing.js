@@ -55,6 +55,7 @@
     { key: 'agents', label: 'Agent Room', icon: 'doc', badge: 'agents' },
     { key: 'briefing', label: 'Briefing', icon: 'grid' },
     { group: 'newsroom', label: 'Newsroom', icon: 'doc', badge: 'review', items: [
+      ['newsroom:site-approve', 'To Approve'], ['newsroom:site-write', 'Write'], ['newsroom:site-live', 'On the Site'], ['newsroom:site-breaking', 'Banner & Ticker'],
       ['newsroom:overview', 'Command Desk'], ['newsroom:discovery', 'Discovery Inbox'], ['newsroom:queue', 'Story Queue'],
       ['newsroom:research', 'Research Files'], ['newsroom:reviews', 'Review Queue'], ['newsroom:planner', 'Planner & Review'],
       ['newsroom:digest', 'Digest Builder'], ['newsroom:distribution', 'Distribution Studio']] },
@@ -78,7 +79,7 @@
   const side = {
     rail: store.get('ocs-side-rail', false),
     open: store.get('ocs-side-open', { newsroom: false, ops: true, intel: false, news: false }),
-    pins: store.get('ocs-side-pins', ['radar', 'storm', 'newsroom:reviews']),
+    pins: store.get('ocs-side-pins', ['radar', 'storm', 'newsroom:site-approve']),
     current: 'briefing',
   };
 
@@ -134,7 +135,7 @@
     side.current = pid;
     document.querySelectorAll('#sidenav [data-go]').forEach((b) => {
       const k = b.dataset.go;
-      const on = k === pid || (k.startsWith(pid + ':') && pid === 'newsroom' && k === 'newsroom:' + (window.__nrView || 'overview'));
+      const on = k === pid || (k.startsWith(pid + ':') && pid === 'newsroom' && k === 'newsroom:' + (window.__nrView || 'site-approve'));
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
@@ -201,7 +202,10 @@
     const failing = failingSources().length;
     const nws = ocAlerts().length;
     const set = (sel, val, cls) => document.querySelectorAll(sel).forEach((b) => { b.textContent = val ? String(val) : ''; b.className = 'sn-badge' + (val ? ' ' + cls : ''); });
-    set('#sidenav [data-badge="review"], #sidenav [data-badge-for="newsroom:reviews"]', review, 'amber');
+    const site = window.siteDeskWaiting || 0; // stories in Command Center waiting for a yes (site-desk.js)
+    set('#sidenav [data-badge="review"]', review + site, 'amber');
+    set('#sidenav [data-badge-for="newsroom:reviews"]', review, 'amber');
+    set('#sidenav [data-badge-for="newsroom:site-approve"]', site, 'amber');
     set('#sidenav [data-badge="failing"], #sidenav [data-badge-for="status"]', failing, 'red');
     set('#sidenav [data-badge="nws"]', nws, 'red');
     set('#sidenav [data-badge="deals"]', sponsorReminders().reduce((t, r) => t + r.count, 0), 'red');
@@ -392,8 +396,9 @@
         // NWS "expires" is when the message expires, not the hazard: use onset/ends (wxcard.js).
         detail: `${(p.areaDesc || '').split(';').slice(0, 3).join(', ')}${whenText(p) ? ' · ' + whenText(p) : ''} · ${p.senderName || 'NWS'}`,
         copy: `${p.event} for ${(p.areaDesc || 'Orange County area').split(';').map((s) => s.trim()).join(', ')}${whenText(p) ? ', ' + whenText(p) : ''}. ${p.headline ? p.headline + '. ' : ''}Source: ${p.senderName || 'National Weather Service'}.`,
+        source: { name: p.senderName || 'National Weather Service', url: /^https:/.test(f.id || '') ? f.id : 'https://www.weather.gov/' },
         card: { kind: 'alert', feature: f },
-        buttons: [['image', 'Post image', true], ['copy', 'Copy alert text'], ['go:newsroom:discovery', 'Draft in Newsroom'], ['go:storm', 'Storm Index']],
+        buttons: [['image', 'Post image', true], ['copy', 'Copy alert text'], ['draft', 'Draft a story'], ['go:storm', 'Storm Index']],
       });
     }
     // Only when the stations themselves are elevated; an alert alone is already listed above.
@@ -418,10 +423,13 @@
         title: `New fire: ${f.name}`,
         detail: `${f.acres ? fmt(f.acres) + ' acres' : 'size not reported'} · ${f.pct !== null && f.pct !== undefined ? fmt(f.pct) + '% contained' : 'containment not reported'}${f.county ? ' · ' + f.county + ' County' : ''} · reported ${ago(f.found)}`,
         copy: `${f.name} fire${f.county ? ', ' + f.county + ' County' : ''}: ${f.acres ? fmt(f.acres) + ' acres' : 'size not yet reported'}, ${f.pct !== null && f.pct !== undefined ? fmt(f.pct) + '% contained' : 'containment not yet reported'}. Source: NIFC incident data.`,
+        source: { name: 'NIFC incident data', url: 'https://www.nifc.gov/' },
         card: { kind: 'fire', fire: f },
-        buttons: [['image', 'Post image', true], ['go:firecams', 'Fire Cams'], ['copy', 'Copy details'], ['go:newsroom:discovery', 'Draft in Newsroom']],
+        buttons: [['image', 'Post image', true], ['go:firecams', 'Fire Cams'], ['copy', 'Copy details'], ['draft', 'Draft a story']],
       });
     }
+    const waiting = window.siteDeskWaiting || 0;
+    if (waiting) out.push({ key: 'site:' + waiting, tone: 'amber', title: `${waiting} ${waiting === 1 ? 'story' : 'stories'} to approve for the website`, detail: 'Finished stories and contributor submissions', buttons: [['go:newsroom:site-approve', 'Review', true]] });
     const nr = newsroomState();
     if (nr && Array.isArray(nr.stories)) {
       const review = nr.stories.filter((s) => s.status === 'review');
@@ -647,7 +655,8 @@
     const act = b.dataset.act;
     if (act.startsWith('link:')) { window.open(act.slice(5), '_blank', 'noopener'); return; }
     if (act.startsWith('go:')) { const k = act.slice(3); if (k.startsWith('newsroom:')) window.__nrView = k.split(':')[1]; go(k); return; }
-    if (act === 'newstory') { go('newsroom:overview'); if (typeof window.focusNewsroomCapture === 'function') window.focusNewsroomCapture(); return; }
+    if (act === 'newstory') { window.__nrView = 'site-write'; go('newsroom:site-write'); return; }
+    if (act === 'draft') { const a = lastActions[+b.dataset.i]; if (a && window.SiteDesk) window.SiteDesk.draft({ title: a.title, body: a.copy, source: a.source.name, url: a.source.url }); return; }
     if (act === 'seen') { lastCheck = new Date().toISOString(); lastCheckKnown = true; store.set('ocs-briefing-lastcheck', lastCheck); render(); return; }
     if (act === 'image') { const a = lastActions[+b.dataset.i]; if (a && a.card) openCard(a); return; }
     if (act === 'copy') {
@@ -668,6 +677,7 @@
   };
 
   // Another device or tab changed deals, income or stories.
+  window.addEventListener('sitedesk', () => { refreshBadges(); render(); });
   window.addEventListener('storage', (e) => { if (['ocs-deals-v1', 'ocs-income-v1', 'intelHQ-newsroom-v1'].includes(e.key)) { refreshBadges(); render(); } });
 
   // ── Start ─────────────────────────────────────────────────────────────────

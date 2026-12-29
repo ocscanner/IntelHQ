@@ -29,6 +29,7 @@
 <!-- Bump ?v= on these six links whenever hq/newsroom/board .js or .css change, so browsers don't run a stale cached copy -->
 <link rel="stylesheet" href="hq.css?v=20261229a">
 <link rel="stylesheet" href="newsroom.css?v=20261129a">
+<link rel="stylesheet" href="site-desk.css?v=20261229a">
 <link rel="stylesheet" href="agent-room.css?v=20261222b">
 <link rel="stylesheet" href="elections/board.css?v=20261103i">
 <link rel="stylesheet" href="briefing.css?v=20261229a">
@@ -112,9 +113,9 @@
   <div class="ngroup" data-g="desk">
     <button class="ngbtn" onclick="toggleGroup('desk')">🗂 Newsroom <span class="ngcaret">▾</span></button>
     <div class="ngmenu" id="ngmenu-desk">
-      <button class="ngitem" data-p="newsroom" data-view="write">＋ Write a Story</button>
-      <button class="ngitem" data-p="newsroom" data-view="reviews">◎ Review Submissions</button>
-      <button class="ngitem" data-p="newsroom" data-view="distribution">⇗ Drafts</button>
+      <button class="ngitem" data-p="newsroom" data-view="site-approve">◎ To Approve</button>
+      <button class="ngitem" data-p="newsroom" data-view="site-write">＋ Write</button>
+      <button class="ngitem" data-p="newsroom" data-view="site-live">⇗ On the Site</button>
     </div>
   </div>
   <!-- Elections has its own button for the 2026 midterms; it can go back under News later -->
@@ -326,22 +327,26 @@
 <div id="panel-newsroom" class="panel">
   <section class="nr-hero">
     <div>
-      <div class="nr-eyebrow">INTELHQ DESK · SAVED TO HQ</div>
+      <div class="nr-eyebrow">OCSCANNER.MEDIA</div>
       <h2>Newsroom</h2>
-      <p>Write or review a story in one place. Nothing posts automatically.</p>
+      <p>Run ocscanner.media from here. Nothing goes live until you press publish.</p>
     </div>
     <div class="nr-hero-actions">
-      <button class="nr-btn nr-btn-primary nr-capture-shortcut" type="button" onclick="startNewsroomDeskStory()">＋ New Story</button>
+      <button class="nr-btn nr-btn-primary nr-capture-shortcut" type="button" onclick="setNewsroomView('site-write')">＋ New Story</button>
     </div>
   </section>
 
   <nav class="nr-tabs nr-editor-nav" aria-label="Newsroom sections">
-    <button class="nr-tab" data-nr-view="write" type="button">Write a Story</button>
-    <button class="nr-tab active" data-nr-view="reviews" type="button">Review Submissions</button>
-    <button class="nr-tab" data-nr-view="distribution" type="button">Drafts</button>
+    <button class="nr-tab active" data-nr-view="site-approve" type="button">To Approve</button>
+    <button class="nr-tab" data-nr-view="site-write" type="button">Write</button>
+    <button class="nr-tab" data-nr-view="site-live" type="button">On the Site</button>
+    <button class="nr-tab" data-nr-view="site-breaking" type="button">Banner &amp; Ticker</button>
     <details class="nr-more">
       <summary>More</summary>
       <div class="nr-more-options">
+        <button class="nr-tab" data-nr-view="write" type="button">Write a Story (HQ only)</button>
+        <button class="nr-tab" data-nr-view="reviews" type="button">Review Submissions (pasted)</button>
+        <button class="nr-tab" data-nr-view="distribution" type="button">Social Drafts</button>
         <button class="nr-tab" data-nr-view="queue" type="button">Story Queue</button>
         <button class="nr-tab" data-nr-view="discovery" type="button">Discovery Inbox</button>
         <button class="nr-tab" data-nr-view="research" type="button">Research Files</button>
@@ -353,6 +358,12 @@
       </div>
     </details>
   </nav>
+
+  <!-- The website desk: site-desk.js fills these from Command Center -->
+  <div class="nr-view active" id="nr-view-site-approve"></div>
+  <div class="nr-view" id="nr-view-site-write"></div>
+  <div class="nr-view" id="nr-view-site-live"></div>
+  <div class="nr-view" id="nr-view-site-breaking"></div>
 
   <div class="nr-view" id="nr-view-write">
     <form id="nr-desk-form" class="nr-surface nr-dossier-form nr-desk">
@@ -381,6 +392,7 @@
       </div>
       <div class="nr-form-actions">
         <button class="nr-btn nr-btn-primary" type="submit" value="save">Save Draft</button>
+        <button class="nr-btn nr-btn-quiet" type="button" onclick="sendDeskStoryToSite()">Continue on the website desk</button>
         <button class="nr-btn nr-btn-quiet" type="submit" value="review">Send to Review</button>
         <button id="nr-desk-approve" class="nr-btn nr-btn-primary" type="submit" value="approve" hidden>Approve &amp; Create Drafts</button>
       </div>
@@ -507,7 +519,7 @@
     </div>
   </div>
 
-  <div class="nr-view active" id="nr-view-reviews">
+  <div class="nr-view" id="nr-view-reviews">
     <section class="nr-surface nr-desk">
       <div class="nr-section-head"><div><h3>Review submissions</h3></div><span id="nr-review-queue-count" class="nr-count">0 stories</span></div>
       <p id="nr-review-feedback" class="nr-help" role="status"></p>
@@ -1558,20 +1570,21 @@
   </div>
 </div>
 
-<script src="newsroom.js?v=20261225a"></script>
+<script src="site-desk.js?v=20261229a"></script>
+<script src="newsroom.js?v=20261229a"></script>
 <script src="income/income-core.js?v=1"></script>
 <script src="income/hq-sync.js?v=2"></script>
 <script src="deals/deals-core.js?v=2"></script>
 <script src="wxcard.js?v=20261229a"></script>
 <script src="share-image.js?v=20261229a"></script>
-<script src="briefing.js?v=20261229a"></script>
+<script src="briefing.js?v=20261229b"></script>
 <script src="assets/ocs-basemap.js?v=20261129a"></script>
 <script src="global-intel.js?v=20261129g"></script>
 <script src="held-ops.js?v=20261129a"></script>
 <script src="ai-ops.js?v=20261130p0b2"></script>
 <script src="site-health.js?v=20261229a"></script>
 <script src="agent-room.js?v=20261226d"></script>
-<script src="hq.js?v=20261229b"></script>
+<script src="hq.js?v=20261229c"></script>
 <script src="elections/paste.js?v=20261103i"></script>
 <script src="elections/netcalls.js?v=20261103i"></script>
 <script src="elections/callgraphic.js?v=20261103i"></script>

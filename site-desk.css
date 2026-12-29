@@ -1,0 +1,55 @@
+/* The website desk (site-desk.js). Uses hq.css's colour tokens and the newsroom's cards and buttons. */
+.sd-say:empty { display: none; }
+.sd-say { max-width: 850px; margin-bottom: 12px; padding: 11px 14px; border: 1px solid var(--border2); border-left-width: 4px; border-radius: 7px; background: var(--bg2); color: var(--text); font-size: .98rem; }
+.sd-say.good { border-left-color: var(--accent3); }
+.sd-say.bad { border-left-color: var(--danger); }
+.sd-busy { opacity: .6; }
+.sd-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.sd-row:first-of-type { border-top: 0; }
+.sd-row > div:first-child { min-width: 0; flex: 1 1 260px; }
+.sd-row strong { color: var(--text); font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; }
+.sd-row p { color: var(--muted); font-size: .86rem; }
+.nr-desk a, .sd-say a { color: var(--accent); }
+.sd-live strong a { color: var(--text); }
+.sd-acts, .sd-confirm, .sd-flips, .sd-photo-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sd-acts { margin-top: 10px; }
+.sd-row .sd-acts { margin-top: 0; justify-content: flex-end; }
+.sd-confirm span { color: var(--text2); font-size: .95rem; }
+#panel-newsroom .sd-acts label { margin: 0; }
+.nr-desk .nr-btn { min-height: 42px; }
+.nr-desk .nr-section-head .nr-btn { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border2); }
+#panel-newsroom label.sd-check { flex-direction: row; align-items: center; gap: 8px; min-height: 34px; margin: 0; color: var(--text2); font-family: var(--fu); font-size: .95rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
+#panel-newsroom label.sd-check[hidden] { display: none; }
+#panel-newsroom label.sd-check input { flex: 0 0 auto; width: 19px; height: 19px; accent-color: var(--accent); }
+#panel-newsroom .nr-desk .nr-help + label { margin-top: 12px; }
+.sd-new { margin-top: 12px; }
+.sd-new label { margin-top: 10px; }
+.sd-flips { gap: 2px 16px; margin-top: 4px; }
+.sd-kicker { margin-top: 14px; color: var(--accent); font-family: var(--fm); font-size: .78rem; }
+.sd-reader h3 { color: var(--text); font-size: 1.6rem; line-height: 1.2; margin: 4px 0 8px; outline: none; overflow-wrap: anywhere; }
+.sd-summary { color: var(--text2); font-size: 1.08rem; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.sd-body { padding: 12px 0; color: var(--text); font-size: 1.08rem; overflow-wrap: anywhere; }
+.sd-body p, .sd-body ul, .sd-body ol, .sd-body blockquote, .sd-body figure { margin-bottom: 12px; }
+.sd-body h2, .sd-body h3, .sd-body h4 { font-size: 1.2rem; margin: 16px 0 6px; }
+.sd-body ul, .sd-body ol, .sd-sources ul, .sd-flags ul { padding-left: 22px; }
+.sd-body blockquote { padding-left: 12px; border-left: 3px solid var(--border2); }
+.sd-body img, .sd-photo { max-width: 100%; max-height: 420px; border-radius: 7px; display: block; margin-top: 8px; }
+.sd-sources h4 { color: var(--text2); font-size: .95rem; }
+.sd-flags { margin: 12px 0; padding: 12px; border: 1px solid var(--warn); border-radius: 7px; }
+.sd-reader .nr-review-details { margin-top: 16px; }
+.sd-reader .nr-review-details textarea { margin: 8px 0; }
+.sd-photo-row { margin: 10px 0; }
+.sd-thumb { width: 120px; height: 80px; object-fit: cover; border-radius: 6px; }
+.sd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; width: 100%; max-height: 340px; overflow-y: auto; }
+.sd-pick { padding: 0; border: 2px solid transparent; border-radius: 7px; background: none; cursor: pointer; }
+.sd-pick:hover, .sd-pick:focus-visible { border-color: var(--accent); }
+.sd-pick img { display: block; width: 100%; height: 78px; object-fit: cover; border-radius: 5px; }
+/* News cards carry two buttons: start a website draft, or track it in Discovery. */
+.news-trackable-link { padding-right: 84px !important; min-height: 72px; }
+.news-draft-btn { top: 36px; min-height: 26px; }
+@media (max-width: 760px) {
+  .sd-row { flex-direction: column; align-items: stretch; }
+  .sd-row > div:first-child { flex-basis: auto; }
+  .sd-row .sd-acts { justify-content: flex-start; }
+  #panel-newsroom .nr-desk input:not([type=checkbox]), #panel-newsroom .nr-desk select, #panel-newsroom .nr-desk textarea { font-size: 16px; }
+}
