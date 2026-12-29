@@ -11,6 +11,7 @@ import { drillIfDue } from './drill.js';
 import { checkHealth, readState } from './checks.js';
 import { alertsRoute, sendDue } from './alerts.js';
 import { applyMode } from './mode.js';
+import { sendWeatherDrafts } from './weather-drafts.js';
 
 const HOST = 'hq.ocscanner.media';
 
@@ -41,6 +42,7 @@ export async function tick(env, now) {
   let state = null;
   await step('hq.health', async () => { state = await checkHealth(env, now); });
   await step('hq.alerts', () => sendDue(env, state, now));
+  await step('hq.weather-drafts', () => sendWeatherDrafts(env, now));
 }
 
 export default {

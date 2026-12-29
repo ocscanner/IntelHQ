@@ -52,6 +52,8 @@ async function ensureKey(env) {
   return change(env.BACKUP_BUCKET, SETTINGS, (s) => (s.key ? s : { ...s, key }));
 }
 
+export const alertSettings = async (env) => (await load(env.BACKUP_BUCKET, SETTINGS)).data;
+
 /* ── Sending ── */
 const pushFetch = (url, init) => fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(10000) });
 
@@ -62,7 +64,7 @@ export async function deliver(env, settings, message, { emailFirst = false } = {
     let ok = false;
     await Promise.all(devices.map(async (d) => {
       let r;
-      try { r = await sendOne(d, { title: message.title, body: message.body, url: PAGE, tag: message.tag, ttl: 86400 }, settings.key, { fetchImpl: pushFetch }); }
+      try { r = await sendOne(d, { title: message.title, body: message.body, url: message.url || PAGE, tag: message.tag, ttl: 86400 }, settings.key, { fetchImpl: pushFetch }); }
       catch (e) { r = { error: String((e && e.message) || e).slice(0, 120) }; }
       results[d.endpoint] = r;
       if (r.ok) ok = true; else errors.push(`${d.label}: ${r.gone ? 'alerts were turned off on it' : r.error}`);
@@ -72,7 +74,7 @@ export async function deliver(env, settings, message, { emailFirst = false } = {
   const byEmail = async () => {
     if (!settings.email || !env.EMAIL) return false;
     try {
-      await env.EMAIL.send({ from: { email: FROM, name: 'OC Scanner HQ' }, to: settings.email, subject: message.title, text: `${message.long || message.body}\n\n${PAGE}` });
+      await env.EMAIL.send({ from: { email: FROM, name: 'OC Scanner HQ' }, to: settings.email, subject: message.title, text: `${message.long || message.body}\n\n${message.url || PAGE}` });
       return true;
     } catch (e) { errors.push('Email: ' + String((e && e.message) || e).slice(0, 160)); return false; }
   };
@@ -89,7 +91,7 @@ export async function deliver(env, settings, message, { emailFirst = false } = {
 }
 
 /* ── What deserves an alert ── */
-const sleeping = (now) => { const { hour } = pacific(now); return hour >= QUIET_FROM || hour < SUMMARY_HOUR; };
+export const sleeping = (now) => { const { hour } = pacific(now); return hour >= QUIET_FROM || hour < SUMMARY_HOUR; };
 
 /**
  * Whether this problem may interrupt right now. Sites alert at any hour; the rest waits for 7 AM, and says nothing

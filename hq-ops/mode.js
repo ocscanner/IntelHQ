@@ -44,7 +44,7 @@ export async function applyMode(env, now) {
   if (!changed) return null;
   const { data: settings } = await load(bucket, SETTINGS);
   const sent = await deliver(env, settings, next.active
-    ? { title: 'Away Mode is on', body: `You'll only hear about outages and failed publishing${next.to && dayOf(now) <= next.to ? ` until ${niceDay(next.to)}` : ''}.`, tag: 'hq-mode' }
+    ? { title: 'Away Mode is on', body: `You'll only hear about outages, failed publishing and weather warnings${next.to && dayOf(now) <= next.to ? ` until ${niceDay(next.to)}` : ''}.`, tag: 'hq-mode' }
     : { title: 'Away Mode is off', body: 'Alerts and the morning summary are back to normal.', tag: 'hq-mode' });
   return { active: next.active, told: sent.via || 'nobody' };
 }

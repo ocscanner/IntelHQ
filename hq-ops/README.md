@@ -7,6 +7,7 @@ every 5 minutes whether or not HQ is open. No AI calls, no secrets. Shown in HQ 
 | --- | --- | --- |
 | Health checks | Every 5 minutes | `checks.js`; saved to `health/state.json` in the private bucket `ocscanner-backups` |
 | Phone alerts and the morning summary | After each check; summary from 7 AM | `alerts.js`; settings and devices in `health/alert-settings.json`, what was sent in `health/alert-log.json` |
+| Phone alert for a weather post waiting for approval | After each check | `weather-drafts.js`; reads and deletes Command Center's notes in `alerts/weather/` |
 | Backup of `hq-business` and `oc-election-wire` | 3 AM nightly, kept 30 days | `backup.js`; `backups/hq-business/`, `backups/elections/` |
 | Backup of Command Center and its photos | 3 AM nightly | OCScanner-Admin `worker/backup/`; `backups/d1/`, `backups/media/` |
 | Restore drill, one database at a time | 4 AM weekly; daily while one is failing | `drill.js`; results in `health/drills.json` |
@@ -39,6 +40,8 @@ Turned on per device under Status → Site health → **Phone alerts**. On an iP
   summary is the sign.
 - The signing key is copied once from the election database, because a browser allows one key per app and the Elections desk
   alerts already use it. The sending code is `elections/worker/src/push.js`; keep that file if the election service is retired.
+- **Weather drafts** (P37): Command Center leaves a note for each new draft and removes it if the draft is withdrawn. Warnings
+  alert at any hour; watches and advisories wait for 7 AM. Tapping the alert opens the approval page.
 - Away Mode narrows this further: see below.
 
 ## Away Mode
@@ -48,6 +51,7 @@ The switch for the weeks the owner is away (`mode.js`, saved in `health/mode.jso
 | | Normal | Away Mode |
 | --- | --- | --- |
 | Alert at once | Anything down (11 PM to 7 AM, only sites) | Only a site outage or failed publishing, at any hour |
+| Weather post waiting for approval | Phone alert for each | Phone alert for warnings only |
 | Morning summary | Every day | Sundays, and any morning something is down |
 | Command Center emails | Approval reminder daily, agent recap twice a week | Both on Sunday only. The failed-post email is unchanged |
 | Automatic social posts | As set in Command Center | Wait for the owner's approval |
@@ -78,4 +82,4 @@ Never commit a backup: this repository is public. The election one holds the pho
 
 ## Undo
 
-Revert the merge. Backups already made stay in the bucket. Tests: `node --test test/hq-ops.test.mjs test/hq-alerts.test.mjs test/hq-mode.test.mjs`.
+Revert the merge. Backups already made stay in the bucket. Tests: `node --test test/hq-ops.test.mjs test/hq-alerts.test.mjs test/hq-mode.test.mjs test/weather-drafts.test.mjs`.

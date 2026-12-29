@@ -90,8 +90,8 @@
   /** The status line for the mode: { name, detail }. */
   function modeText(m) {
     if (m.overrideUntil) return { name: 'Back to normal for now', detail: `Quiet again ${when(m.overrideUntil)}.` };
-    if (m.active) return { name: `On${m.until ? ` until ${dayName(m.until)}` : ' until you turn it off'}`, detail: 'Alerts only for outages and failed publishing. Nothing new posts without your approval. Summary on Sundays, or when something is down.' };
-    return { name: 'Off', detail: m.startsOn ? `Starts by itself ${dayName(m.startsOn)} and ends after ${dayName(m.to)}.` : 'While you are away: only outages and failed publishing reach you, and automatic posts wait for you.' };
+    if (m.active) return { name: `On${m.until ? ` until ${dayName(m.until)}` : ' until you turn it off'}`, detail: 'Alerts only for outages, failed publishing and weather warnings to approve. Nothing new posts without your approval. Summary on Sundays, or when something is down.' };
+    return { name: 'Off', detail: m.startsOn ? `Starts by itself ${dayName(m.startsOn)} and ends after ${dayName(m.to)}.` : 'While you are away: only outages, failed publishing and weather warnings reach you, and automatic posts wait for you.' };
   }
   function drawMode(m, line, btn) {
     const card = el('div', 'sh-box'); card.append(el('h3', '', 'Away Mode'));
