@@ -72,6 +72,16 @@ export const CHECKS = [
     const live = await env.LIVERY_KV.get('live', 'json');
     return byAge(live?.updated, now, 3 * HOUR, 24 * HOUR, 'Last good check');
   } },
+  { id: 'publishing', group: 'Services', label: 'Publishing schedule', async run(env, now) {
+    // Written by Command Center (worker/fletc-mode.ts there) every hour, and at once when any of it changes.
+    const object = env.BACKUP_BUCKET && (await env.BACKUP_BUCKET.get('health/command-center.json'));
+    if (!object) return off('Not turned on yet');
+    const s = await object.json(), r = byAge(s.at, now, 2 * HOUR, 3 * HOUR, 'Last report');
+    const mode = s.fletc ? ' · FLETC Mode on there' : '', stories = (n) => `${n} ${n === 1 ? 'story' : 'stories'}`;
+    if (s.failed) return down(`${stories(s.failed)} failed to publish in the last day${mode}`);
+    if (r.state === 'ok' && s.held) return warn(`${stories(s.held)} held back in the last day${mode}`);
+    return { ...r, detail: r.detail + mode };
+  } },
   { id: PRACTICE, group: 'Services', label: 'Practice alert', run: practiceCheck },
   ...SOURCES.map((s) => ({ id: 'backup-' + s.id, group: 'Backups', label: s.label, async run(env, now) {
     if (!env.BACKUP_BUCKET) return off('No backup storage connected');
