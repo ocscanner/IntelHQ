@@ -27,7 +27,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <!-- Bump ?v= on these six links whenever hq/newsroom/board .js or .css change, so browsers don't run a stale cached copy -->
-<link rel="stylesheet" href="hq.css?v=20261225a">
+<link rel="stylesheet" href="hq.css?v=20261229a">
 <link rel="stylesheet" href="newsroom.css?v=20261129a">
 <link rel="stylesheet" href="agent-room.css?v=20261222b">
 <link rel="stylesheet" href="elections/board.css?v=20261103i">
@@ -1503,11 +1503,17 @@
 
 <!-- ══════════════════ STATUS ══════════════════ -->
 <div id="panel-status" class="panel">
-  <div class="sh"><h2>📶 System Status</h2><span class="ltag">LIVE</span><span id="status-updated" style="font-family:var(--fm);font-size:.7rem;color:var(--muted);margin-left:6px"></span><button class="rbtn" onclick="renderStatusPanel()">↺ Refresh</button></div>
+  <div class="sh"><h2>📶 System Status</h2><span class="ltag">LIVE</span><span id="status-updated" style="font-family:var(--fm);font-size:.7rem;color:var(--muted);margin-left:6px"></span><button class="rbtn" onclick="renderStatusPanel();SiteHealth.open()">↺ Refresh</button></div>
+
+  <!-- Checked around the clock by the HQ Worker (hq-ops/), drawn by site-health.js -->
+  <div class="sh"><h2>Site health</h2><span class="mtag">CHECKED EVERY 5 MIN</span></div>
+  <div id="sh-summary" class="sh-summary" role="status">Loading…</div>
+  <div id="sh-groups" class="sh-groups"></div>
+  <details class="sh-log"><summary>Recent changes</summary><div id="sh-events"></div></details>
 
   <div class="two">
     <div>
-      <div class="sh"><h2>🛰 Data Sources</h2><span class="mtag">HEALTH</span></div>
+      <div class="sh"><h2>🛰 Data Sources (this browser)</h2><span class="mtag">HEALTH</span></div>
       <div id="status-source-list" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;overflow:hidden">
         <div class="empty">No source activity recorded yet.</div>
       </div>
@@ -1561,8 +1567,9 @@
 <script src="global-intel.js?v=20261129g"></script>
 <script src="held-ops.js?v=20261129a"></script>
 <script src="ai-ops.js?v=20261130p0b2"></script>
+<script src="site-health.js?v=20261229a"></script>
 <script src="agent-room.js?v=20261226d"></script>
-<script src="hq.js?v=20261225a"></script>
+<script src="hq.js?v=20261229a"></script>
 <script src="elections/paste.js?v=20261103i"></script>
 <script src="elections/netcalls.js?v=20261103i"></script>
 <script src="elections/callgraphic.js?v=20261103i"></script>
