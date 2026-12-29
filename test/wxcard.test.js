@@ -138,3 +138,10 @@ test('alerts on a map are grouped by kind and say when they start', () => {
   assert.deepEqual(k.map((x) => [x.event, x.when, x.geoms.length]), [['Flood Watch', 'Starts Wed, Dec 30, 4:00 AM', 1], ['Wind Advisory', '2 alerts, times vary', 2]]);
   assert.equal(k[0].color, '#2E8B57');
 });
+
+test('only fires that matter are labelled on a storm image', () => {
+  const f = [{ name: 'LAC-472699', county: 'Los Angeles', acres: null }, { name: 'ORC-123456', county: 'Orange', acres: null },
+    { name: 'Ridge', county: 'Orange', acres: null }, { name: 'Canyon', county: 'Riverside', acres: 40 }];
+  assert.deepEqual(C.mapFires(f).map((x) => x.name), ['Ridge', 'Canyon']);
+  assert.deepEqual(C.mapFires(null), []);
+});
