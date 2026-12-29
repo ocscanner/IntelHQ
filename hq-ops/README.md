@@ -34,13 +34,13 @@ Turned on per device under Status → Site health → **Phone alerts**. On an iP
 - **Warnings and recoveries** are only in the morning summary, which goes by email if one is set, otherwise as a phone alert.
 - **Email is the backup path**, used only when no phone accepted the alert. It must be a verified destination address in
   Cloudflare Email Routing, which makes it free.
-- **Practice** makes a pretend check fail for 25 minutes, through the same path as a real one. This is the FLETC drill's
+- **Practice** makes a pretend check fail for 25 minutes, through the same path as a real one. This is the drill's
   "a forced feed failure sends exactly one alert".
 - **What it can't tell you:** if HQ's Worker or the private bucket itself stops, no alert can be sent. The missing morning
   summary is the sign.
 - The signing key is copied once from the election database, because a browser allows one key per app and the Elections desk
   alerts already use it. The sending code is `elections/worker/src/push.js`; keep that file if the election service is retired.
-- FLETC Mode (P29) belongs in `mayInterrupt()`.
+- Away Mode (P29) belongs in `mayInterrupt()`.
 - **Weather drafts** (P37): Command Center leaves a note for each new draft and removes it if the draft is withdrawn. Warnings
   alert at any hour; watches and advisories wait for 7 AM. Tapping the alert opens the approval page.
 
