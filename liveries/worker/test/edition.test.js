@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEdition, dueSlot, maybeEdition, editionView, nextEdition, slots } from '../src/edition.js';
+import { buildEdition, publicEdition, dueSlot, maybeEdition, editionView, nextEdition, slots } from '../src/edition.js';
 import worker from '../src/index.js';
 
 function memoryKV() { const m = new Map(); return { m, get: async k => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; }
@@ -89,4 +89,24 @@ test('maybeEdition stores the edition once; /edition serves it publicly', async 
   assert.deepEqual(listed.editions['2026-12-24'], ['morning']);
   const one = await editionView(env, new URL('https://w/edition?date=2026-12-24&slot=morning'));
   assert.equal(one.edition.generatedAt, ed.generatedAt);
+});
+
+test('not parked if it was logged somewhere else afterwards (Louisiana One, Dec 28)', () => {
+  const v = {
+    '2026-12-27': [{ reg: 'N8710M', apt: 'SAN', groundFrom: '2026-12-28T05:17:24Z', groundTo: '2026-12-28T05:52:21Z', lastAt: '2026-12-28T05:52:21Z' }],
+    '2026-12-28': [{ reg: 'N8710M', apt: 'LAX', outFlight: 'SWA3412', to: 'OAK', departedSeen: '2026-12-28T14:51:56Z', closed: true, lastAt: '2026-12-28T14:51:56Z' }],
+  };
+  const ed = buildEdition({ now: new Date('2026-12-28T23:03:00Z'), slot: { slot: 'afternoon', hour: 15 }, live: { aircraft: [] }, visits: v, tails });
+  assert.equal(ed.parked.length, 0);
+});
+
+test('the public edition leaves out route data unless PUBLIC_ROUTES is on', () => {
+  const ed = buildEdition({ now, slot: { slot: 'morning', hour: 6 }, live, visits, tails });
+  const pub = publicEdition({}, ed);
+  assert.equal(pub.parked.length, ed.parked.length);
+  assert.deepEqual(pub.inbound, []);
+  assert.deepEqual(pub.seen.map(x => x.reg), ['N522DZ']);
+  assert.ok(!/NRT|DEN|Denver|"eta"/.test(JSON.stringify(pub)));
+  assert.equal(publicEdition({ PUBLIC_ROUTES: '1' }, ed), ed);
+  assert.equal(publicEdition({}, null), null);
 });

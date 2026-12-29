@@ -65,6 +65,8 @@ export function buildEdition({ now, slot, live, visits, tails }) {
     if (now_ && now_.status !== 'ground') continue;                  // seen flying since: not parked
     if (now_ && now_.status === 'ground' && now_.apt !== v.apt) continue;
     if (t - Date.parse(v.groundTo) > PARKED_MAX_H * 3600e3) continue;
+    // Logged anywhere else since: it left, even if nobody saw it go
+    if ([yesterday, today].some(x => (visits[x] || []).some(o => o !== v && o.reg === reg && Date.parse(o.lastAt || o.departedSeen || o.groundTo || 0) > Date.parse(v.groundTo)))) continue;
     const since = v.groundFrom;
     parked.push({ reg, apt: v.apt, since, lastSeen: v.groundTo, seenNow: !!now_,
       overnight: pacificDate(new Date(since)) < today, inFlight: v.inFlight || null, from: v.from || null, ...detail(byReg.get(reg)) });
@@ -104,6 +106,17 @@ export async function maybeEdition(env, { now, live, visits, tails }) {
   return ed;
 }
 
+// What the public page may show. Origins, destinations and "heading in" come from adsbdb's route data, which can't be
+// republished without its author's permission (David J Taylor, Edinburgh). With permission, set PUBLIC_ROUTES = "1"
+// in wrangler.toml and credit him on the page. Applied when served, so it covers stored editions too.
+export function publicEdition(env, ed) {
+  if (!ed || env.PUBLIC_ROUTES === '1') return ed;
+  const plain = ({ from, fromCity, to, eta, ...x }) => x;
+  const seen = (ed.seen || []).filter(v => v.arrived).map(plain);
+  return { ...ed, parked: (ed.parked || []).map(plain), inbound: [], seen,
+    counts: { ...ed.counts, inbound: 0, seen: new Set(seen.map(s => s.reg)).size } };
+}
+
 // GET /edition (latest), /edition?date=2026-12-24&slot=morning, /edition?list=1 (what exists)
 export async function editionView(env, url) {
   const made = JSON.parse(await env.BOARD.get('editions') || '{}');
@@ -111,7 +124,7 @@ export async function editionView(env, url) {
   const date = url.searchParams.get('date'), slot = url.searchParams.get('slot');
   let ed = date && slot ? made[date]?.[slot] : JSON.parse(await env.BOARD.get('edition') || 'null');
   const next = nextEdition(env, new Date());
-  return { edition: ed || null, next, slots: slots(env) };
+  return { edition: publicEdition(env, ed) || null, next, slots: slots(env) };
 }
 
 export function nextEdition(env, now) {
