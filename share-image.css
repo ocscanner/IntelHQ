@@ -1,0 +1,26 @@
+/* Share image dialog (share-image.js). Colours follow whichever page it's on: IntelHQ, the radar or the Storm Index. */
+.wxc-modal{--wc:var(--card,var(--panel));--wt:var(--text,var(--fg));--wb:var(--border2,var(--line));--wh:var(--fh,var(--f-display));--wu:var(--fu,var(--f-body));--wm:var(--fm,var(--f-data));--wd:var(--danger,var(--crit))}
+.wxc-modal{position:fixed;inset:0;z-index:9999;background:rgba(2,8,14,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+.wxc-modal[hidden]{display:none}
+.wxc-box{background:var(--wc);color:var(--wt);border:1px solid var(--wb);border-radius:12px;width:min(920px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;padding:16px 18px 18px}
+.wxc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.wxc-top h3{margin:0;font-family:var(--wh);font-size:1.25rem}
+.wxc-img img{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--wb)}
+.wxc-note,.wxc-warn{font-family:var(--wu);margin:8px 0 0;color:var(--muted)}
+.wxc-warn{color:var(--warn)}
+.wxc-lbl{display:block;margin:14px 0 6px;font-family:var(--wu);font-weight:600}
+.wxc-lbl small{color:var(--muted);font-weight:400}
+.wxc-box textarea{width:100%;box-sizing:border-box;font:16px/1.4 var(--wu);background:var(--bg);color:var(--wt);border:1px solid var(--wb);border-radius:7px;padding:9px 10px;resize:vertical}
+.wxc-count{text-align:right;font-family:var(--wm);font-size:.8rem;color:var(--muted);margin-top:4px}
+.wxc-count.over{color:var(--wd)}
+.wxc-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.wxc-tip{font-family:var(--wu);font-size:.9rem;color:var(--muted);margin:12px 0 0}
+.wxc-btn{font-family:var(--wu);font-size:.95rem;font-weight:600;letter-spacing:.02em;min-height:44px;padding:8px 13px;border-radius:7px;border:1px solid var(--wb);background:var(--bg);color:var(--wt);cursor:pointer}
+.wxc-btn:hover{border-color:var(--accent)}
+.wxc-btn.primary{background:var(--accent);border-color:var(--accent);color:#04121c;font-weight:700}
+html[data-theme="light"] .wxc-btn.primary{color:#fff}
+.wxc-btn[disabled]{opacity:.5;cursor:default}
+.wxc-btn[hidden]{display:none}
+.wxc-x{width:44px;height:44px;margin:-6px -8px -6px 0;border:none;background:none;color:var(--muted);font-size:1.5rem;line-height:1;cursor:pointer;border-radius:6px}
+.wxc-x:hover{color:var(--wt)}
+@media (max-width:600px){.wxc-btns .wxc-btn{flex:1 1 45%}}

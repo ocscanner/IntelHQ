@@ -519,7 +519,7 @@
     }
     cardBusy = false;
     if (briefingVisible()) render();
-    refreshModal(a.key);
+    if (window.ShareImage) window.ShareImage.refresh(a.key);
     pumpCards();
   }
   function thumbHTML(a, i) {
@@ -528,87 +528,15 @@
     return `<button type="button" class="bf-thumb${c && c.url ? '' : ' wait'}" data-act="image" data-i="${i}" aria-label="Open post image for ${esc(a.title)}">${inner}</button>`;
   }
 
-  // Preview dialog: Share (phone share sheet), Save, Copy caption, Make a new one.
-  let modalKey = null;
-  function modalEl() {
-    let m = document.getElementById('wxc-modal');
-    if (m) return m;
-    m = document.createElement('div');
-    m.id = 'wxc-modal'; m.className = 'wxc-modal'; m.hidden = true;
-    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'wxc-title');
-    m.innerHTML = `<div class="wxc-box">
-      <div class="wxc-top"><h3 id="wxc-title">Post image</h3><button type="button" class="bf-x" data-wxc="close" aria-label="Close">×</button></div>
-      <div class="wxc-img"></div>
-      <label class="wxc-lbl" for="wxc-caption">Caption <small>(edit before posting)</small></label>
-      <textarea id="wxc-caption" rows="4" maxlength="400"></textarea>
-      <div class="wxc-count"></div>
-      <div class="wxc-btns">
-        <button type="button" class="bf-btn primary" data-wxc="share">Share image</button>
-        <button type="button" class="bf-btn" data-wxc="save">Save image</button>
-        <button type="button" class="bf-btn" data-wxc="copy">Copy caption</button>
-        <button type="button" class="bf-btn" data-wxc="remake">Make a new one</button>
-      </div>
-      <p class="wxc-tip">On iPhone: <strong>Copy caption</strong>, then <strong>Share image</strong> → X, and paste the caption. Check the details against the NWS alert before posting.</p>
-    </div>`;
-    document.body.appendChild(m);
-    m.addEventListener('click', onModalClick);
-    m.querySelector('#wxc-caption').addEventListener('input', (e) => {
-      const c = cards.get(modalKey); if (c) { c.caption = e.target.value; c.captionEdited = true; }
-      updateCount();
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !m.hidden) closeCard(); });
-    return m;
-  }
-  function updateCount() {
-    const m = modalEl(); const n = m.querySelector('#wxc-caption').value.length;
-    const el = m.querySelector('.wxc-count'); el.textContent = n + ' / 280'; el.classList.toggle('over', n > 280);
-  }
-  let lastFocus = null;
+  // Preview dialog (share-image.js): Share, Save, Copy caption, Make a new one.
   function openCard(a) {
-    const m = modalEl();
-    modalKey = a.key;
-    m.dataset.title = a.title;
-    lastFocus = document.activeElement;
-    m.hidden = false;
+    if (!window.ShareImage) return;
     if (!cardFresh(cards.get(a.key))) ensureCard(a);
-    refreshModal(a.key);
-    m.querySelector('[data-wxc="close"]').focus();
-  }
-  function closeCard() { const m = modalEl(); m.hidden = true; modalKey = null; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-  function refreshModal(key) {
-    const m = document.getElementById('wxc-modal');
-    if (!m || m.hidden || key !== modalKey) return;
-    const c = cards.get(key) || {};
-    m.querySelector('#wxc-title').textContent = 'Post image · ' + (m.dataset.title || '');
-    m.querySelector('.wxc-img').innerHTML = c.url ? `<img src="${esc(c.url)}" alt="${esc(c.alt || '')}">${c.radarOk === false ? '<p class="wxc-warn">Radar didn\'t load for this image. Make a new one in a minute.</p>' : ''}${c.state === 'making' ? '<p class="wxc-note">Making a fresh one…</p>' : ''}`
-      : `<p class="wxc-note">${c.state === 'failed' ? 'The image couldn\'t be made (' + esc(c.error || 'error') + '). Try Make a new one.' : 'Making the image…'}</p>`;
-    const ta = m.querySelector('#wxc-caption');
-    if (document.activeElement !== ta) ta.value = c.caption || '';
-    updateCount();
-    const ready = !!c.blob;
-    m.querySelectorAll('[data-wxc="share"],[data-wxc="save"]').forEach((b) => { b.disabled = !ready; });
-    const canShare = ready && navigator.canShare && navigator.canShare({ files: [new File([c.blob], c.filename, { type: 'image/png' })] });
-    m.querySelector('[data-wxc="share"]').hidden = ready && !canShare;
-  }
-  async function onModalClick(e) {
-    const m = modalEl();
-    if (e.target === m) { closeCard(); return; }
-    const b = e.target.closest('[data-wxc]');
-    if (!b) return;
-    const c = cards.get(modalKey) || {};
-    const act = b.dataset.wxc;
-    const flash = (t) => { const o = b.textContent; b.textContent = t; setTimeout(() => { b.textContent = o; }, 1600); };
-    if (act === 'close') closeCard();
-    else if (act === 'copy') { try { await navigator.clipboard.writeText(m.querySelector('#wxc-caption').value); flash('Copied ✓'); } catch (err) { flash('Copy failed'); } }
-    else if (act === 'save' && c.blob) {
-      const link = document.createElement('a'); link.href = c.url; link.download = c.filename; document.body.appendChild(link); link.click(); link.remove(); flash('Saved ✓');
-    } else if (act === 'share' && c.blob) {
-      try { await navigator.share({ files: [new File([c.blob], c.filename, { type: 'image/png' })] }); }
-      catch (err) { if (err && err.name !== 'AbortError') flash('Share failed'); }
-    } else if (act === 'remake') {
-      const a = lastActions.find((x) => x.key === modalKey);
-      if (a) { ensureCard(a, true); refreshModal(modalKey); }
-    }
+    window.ShareImage.open({
+      key: a.key, title: 'Post image · ' + a.title, tip: 'Check the details against the NWS alert before posting.',
+      card: () => cards.get(a.key),
+      remake: () => { const now = lastActions.find((x) => x.key === a.key); if (now) { ensureCard(now, true); window.ShareImage.refresh(a.key); } },
+    });
   }
 
   // ── Render ────────────────────────────────────────────────────────────────

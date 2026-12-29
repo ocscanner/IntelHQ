@@ -356,8 +356,15 @@ function wxSetLocation(lat, lon, name){
   if (nameEl) nameEl.textContent = name;
   // Re-center the SoCal radar (wx-radar.html) on the new location
   const frame = document.getElementById('wx-radar-frame');
-  if (frame) frame.src = `wx-radar.html?embed=1&lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&z=8`;
+  if (frame) frame.src = `wx-radar.html?embed=1&v=2&lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&z=8`;
   loadWeather();
+}
+
+// Branded 7-day forecast picture for the place shown here (wxcard.js draws it, share-image.js shows it).
+function wxShareForecast(){
+  const at = { lat: WX_LAT, lon: WX_LON, name: WX_NAME };
+  ShareImage.quick({ title: 'Share image · 7-day forecast', make: () => WxCard.forecastCard(at),
+    tip: 'This uses the National Weather Service forecast, so numbers can differ a little from this page.' });
 }
 
 async function wxSearchLocation(){

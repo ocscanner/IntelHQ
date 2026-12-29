@@ -14,6 +14,9 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="assets/ocs-basemap.js?v=20261129a"></script>
+<link rel="stylesheet" href="share-image.css?v=20261229a"/>
+<script src="wxcard.js?v=20261229a"></script>
+<script src="share-image.js?v=20261229a"></script>
 <style>
 /* Layout: radar-console. Status header, full-bleed map with a loop timeline docked to its bottom edge,
    and a side rail of controls + live NWS alerts. Rail drops below the map on phones. */
@@ -97,6 +100,9 @@ button,input{font:inherit;color:inherit}
 .btns{display:flex;gap:6px;flex-wrap:wrap}
 .btn{background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:6px 11px;cursor:pointer;font-weight:600;font-size:.9rem}
 .btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.go{background:var(--accent);border-color:var(--accent);color:#04121c;min-height:40px;padding:6px 16px}
+.btn.go:hover{color:#04121c;filter:brightness(1.08)}
+html[data-theme="light"] .btn.go{color:#fff}
 
 /* Alerts */
 .alerts{display:flex;flex-direction:column;gap:6px}
@@ -230,6 +236,8 @@ body.embed #hdr{display:none}
         <button class="btn" id="b-socal">All SoCal</button>
         <button class="btn" id="b-me">My location</button>
       </div>
+      <div class="btns" style="margin-top:8px"><button class="btn go" id="b-share">Share image</button></div>
+      <p class="hint">Makes a branded picture of the area on the map, with the radar and NWS alerts.</p>
     </section>
 
     <section class="sec">
@@ -419,7 +427,7 @@ async function rebuild(keepView) {
       if (loaded >= frames.length) $('loading').hidden = true;
     });
     group.addLayer(layer);
-    return { t: f.t, layer };
+    return { t: f.t, url: f.url, layer };
   });
   // Swap in the new set once its newest frame has drawn, so the map never goes blank.
   const newest = frames[frames.length - 1].layer;
@@ -559,7 +567,7 @@ const SEV_RANK = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
 const alertColor = ev => ALERT_COLORS[ev] || (/Warning/.test(ev) ? '#ff5050' : /Watch/.test(ev) ? '#ffcc33' : '#ffe4b5');
 const zoneCache = new Map();
 const alertLayer = L.layerGroup().addTo(map);
-let alertItems = [];
+let alertItems = [], alertsFailed = false;
 
 async function zoneGeometry(url) {
   if (zoneCache.has(url)) return zoneCache.get(url);
@@ -578,8 +586,9 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 async function loadAlerts() {
   let j;
-  try { j = await getJSON('https://api.weather.gov/alerts/active?area=CA&status=actual'); }
+  try { j = await getJSON('https://api.weather.gov/alerts/active?area=CA&status=actual'); alertsFailed = false; }
   catch (e) {
+    alertsFailed = true;
     $('alerts').innerHTML = `<div class="empty">NWS alerts didn't load (${esc(e.message)}). <a href="https://alerts.weather.gov/" target="_blank" rel="noopener" style="color:var(--accent)">Open NWS alerts</a></div>`;
     $('h-alerts').textContent = '--';
     return;
@@ -606,7 +615,7 @@ async function loadAlerts() {
     }).bindPopup(`<b>${esc(p.event)}</b><br>${esc(p.headline || '')}
       <div class="m">Until ${p.ends || p.expires ? esc(fmtTime(new Date(p.ends || p.expires))) : 'further notice'} · ${esc(p.senderName || '')}</div>
       <div style="margin-top:6px;max-height:140px;overflow:auto;font-size:.85rem">${esc(p.areaDesc || '')}</div>`, { maxWidth: 320 });
-    return { p, color, layer, rank: SEV_RANK[p.severity] ?? 4 };
+    return { p, geometry, color, layer, rank: SEV_RANK[p.severity] ?? 4 };
   }).filter(Boolean).sort((a, b) => a.rank - b.rank || a.p.event.localeCompare(b.p.event));
 
   if ($('o-warn').checked) alertItems.forEach(a => alertLayer.addLayer(a.layer));
@@ -701,6 +710,25 @@ map.on('click', e => {
     `<b>${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}</b><div class="m">${db.d.toFixed(1)} mi ${db.dir} of K${ref.id} (${Math.round(db.brg)}°)</div>`
   ).openOn(map);
 });
+
+/* ── Share image (wxcard.js draws it, share-image.js shows it) ── */
+// While the loop runs the picture uses the newest scan; when paused, the scan on screen.
+async function makeRadarImage() {
+  const f = state.frames[state.playing ? state.frames.length - 1 : state.idx];
+  if (!f) throw new Error('the radar is still loading');
+  const b = map.getBounds(), withAlerts = $('o-warn').checked;
+  const now = Date.now();
+  const out = await WxCard.radarCard({
+    bbox: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+    tiles: f.url, time: f.t ? f.t.toISOString() : null, velocity: state.site !== 'MOSAIC' && state.product === 'N0S',
+    source: state.site === 'MOSAIC' ? '' : 'K' + state.site,
+    alerts: withAlerts ? alertItems.map(a => ({ event: a.p.event, color: a.color, geoms: [a.geometry], onset: a.p.onset, ends: a.p.ends, expires: a.p.expires }))
+      .filter(a => !(a.ends || a.expires) || new Date(a.ends || a.expires) > now) : [],
+  });
+  if (withAlerts && alertsFailed) out.warn = [out.warn, "NWS alerts didn't load, so the image may be missing some."].filter(Boolean).join(' ');
+  return out;
+}
+$('b-share').onclick = () => ShareImage.quick({ title: 'Share image · Weather radar', make: makeRadarImage });
 
 /* ── Legend ──────────────────────────────────────── */
 $('refscale').innerHTML = REF_COLORS.map(c => `<span style="background:${c}"></span>`).join('');

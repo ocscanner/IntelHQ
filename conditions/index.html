@@ -11,6 +11,7 @@ if(window.self!==window.top)document.documentElement.classList.add('embedded');<
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="../share-image.css?v=20261229a">
 <style>
 /* Layout: full-bleed ops map under a slim command bar, floating legend + radar time control, tracked-value tiles along the bottom. Uses IntelHQ's tokens and fonts. */
 :root{
@@ -147,6 +148,7 @@ td.num{font-family:var(--f-data);text-align:right}
     <button id="vDetails" aria-pressed="false">Details</button>
   </div>
   <div class="refresh">
+    <button class="btn" id="shareBtn">Share image</button>
     <button class="btn" id="refreshBtn" title="Refresh now"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span class="ago" id="ago">—</span></button>
     <select class="btn" id="interval" aria-label="Auto-refresh interval">
       <option value="2">2m</option><option value="5" selected>5m</option><option value="10">10m</option>
@@ -214,6 +216,8 @@ td.num{font-family:var(--f-data);text-align:right}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="../assets/ocs-basemap.js?v=20261129a"></script>
+<script src="../wxcard.js?v=20261229a"></script>
+<script src="../share-image.js?v=20261229a"></script>
 <script>
 (() => {
 "use strict";
@@ -457,6 +461,8 @@ function render(){
   const minRH = live.reduce((m,s)=> s.rh!=null && (m==null||s.rh<m.rh) ? s : m, null);
   const off = live.filter(offshore).length;
 
+  state.summary = {status:level, crit:counts.crit, warn:counts.warn, total:stations.length, live:live.length, peak:maxG ? {gust:maxG.gust,name:maxG.name} : null};
+
   // chip
   const chip = $("chip");
   const top = alerts.slice().sort((a,b)=> (CRIT_EVENTS.includes(b.properties.event)?1:0)-(CRIT_EVENTS.includes(a.properties.event)?1:0))[0];
@@ -523,6 +529,18 @@ function schedule(){ clearInterval(timer); timer = setInterval(refresh, (+$("int
 $("interval").addEventListener("change", () => { try{localStorage.setItem("ocCondInt",$("interval").value)}catch(e){} schedule(); });
 try{ const v = localStorage.getItem("ocCondInt"); if(v) $("interval").value = v; }catch(e){}
 $("refreshBtn").addEventListener("click", refresh);
+
+// Branded picture of this page (wxcard.js draws it, share-image.js shows it).
+async function makeStormImage(){
+  const s = state.summary;
+  if(!s || !s.live) throw new Error("no weather station has reported yet; try again after the next refresh");
+  const alerts = state.alerts.map(f => ({event:f.properties.event, onset:f.properties.onset, ends:f.properties.ends, expires:f.properties.expires,
+    geoms:[f.geometry, ...(f._zones||[]).map(z=>z.geometry)].filter(Boolean)}));
+  const out = await WxCard.stormCard(s, state.stations, {alerts, fires:state.fires||[]});
+  if(state.error) out.warn = state.error.replace(/ Showing.*$/, "") + " The image leaves that out.";
+  return out;
+}
+$("shareBtn").addEventListener("click", () => ShareImage.quick({title:"Share image · Storm Index", make:makeStormImage}));
 
 /* ---------- UI ---------- */
 function setView(v){

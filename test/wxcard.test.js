@@ -86,3 +86,55 @@ test('timing uses onset/ends, not the message expiry', () => {
   assert.equal(C.timingText(noEnds, now), 'until Sat, Nov 21, 9:00 PM');
   assert.equal(C.timingText({}, now), '');
 });
+
+test('storm caption names NWS alerts once and stays short enough for X', () => {
+  const s = { status: 'warn', crit: 0, warn: 0, total: 17, alerts: ['Wind Advisory', 'Wind Advisory', 'High Surf Advisory'] };
+  assert.match(C.stormCaption(s), /NWS alerts: Wind Advisory, High Surf Advisory\.\nSource/);
+  assert.ok(C.stormCaption(Object.assign({}, s, { alerts: Array.from({ length: 12 }, (_, i) => 'Some Long Alert Name ' + i) })).length <= 280);
+});
+
+test('radar place names and caption', () => {
+  assert.equal(C.placeName([-118.6, 33.2, -117, 34.2]), 'Orange County');
+  assert.equal(C.placeName([-121, 32.4, -114.5, 35.7]), 'Southern California');
+  assert.equal(C.placeName([-123, 37, -121, 38.5]), 'Regional');
+  const t = '2026-12-29T06:50:00Z';
+  const c = C.radarCaption({ place: 'Orange County', time: t, alerts: ['Wind Advisory', 'Wind Advisory'] });
+  assert.equal(c, 'Orange County radar at Mon, Dec 28, 10:50 PM. NWS alerts on the map: Wind Advisory.\nSource: NWS radar via Iowa Environmental Mesonet\n#OCWeather');
+  const many = C.radarCaption({ place: 'Southern California', time: t, alerts: Array.from({ length: 15 }, (_, i) => 'Extreme Weather Warning ' + i) });
+  assert.ok(many.length <= 280);
+  assert.match(many, /and \d+ more\./);
+});
+
+test('NWS periods become days, starting with tonight when the day is over', () => {
+  const p = (d, day, temperature, shortForecast, rain, windSpeed) => ({ startTime: `2026-12-${d}T${day ? '06' : '18'}:00:00-08:00`, isDaytime: day, temperature, shortForecast, windSpeed, probabilityOfPrecipitation: { value: rain } });
+  const days = C.forecastDays([p(28, false, 48, 'Partly Cloudy', null, '5 mph'), p(29, true, 66, 'Rain Likely then Sunny', 60, '5 to 15 mph'), p(29, false, 47, 'Clear', 10, '5 mph')]);
+  assert.equal(days.length, 2);
+  assert.deepEqual([days[0].label, days[0].hi, days[0].lo, days[0].rain, days[0].icon], ['Tonight', null, 48, null, 'partnight']);
+  assert.deepEqual([days[1].label, days[1].date, days[1].hi, days[1].lo, days[1].rain, days[1].wind, days[1].icon], ['Tue', 'Dec 29', 66, 47, 60, 15, 'rain']);
+  const wet = C.forecastDays([p(30, true, 64, 'Mostly Sunny', 12, '5 mph'), p(30, false, 47, 'Chance Rain Showers', 50, '5 mph')])[0];
+  assert.deepEqual([wet.icon, wet.rain, wet.rainNight], ['sun', 12, 50]);
+  assert.equal(days[1].rainNight, null);
+  const c = C.forecastCaption('Orange County', days);
+  assert.match(c, /^Orange County forecast\nTonight: Partly Cloudy, low 48°\nTue: Rain Likely then Sunny, high 66°, low 47°, rain 60%\nSource: National Weather Service/);
+  assert.ok(c.length <= 280);
+});
+
+test('the shared map is public-domain data and covers Orange County', () => {
+  const m = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../assets/share-map.json'), 'utf8'));
+  assert.match(m.about, /Public domain/);
+  const oc = m.counties.find((c) => c.id === '06059');
+  const [w, s, e, n] = C.bboxOf([{ coordinates: oc.c }]);
+  assert.ok(w > -118.2 && s > 33.3 && e < -117.3 && n < 34);
+  assert.ok(m.roads.some((r) => r.n === '405') && m.states.some((x) => x.n === 'Mexico'));
+});
+
+test('alerts on a map are grouped by kind and say when they start', () => {
+  const now = new Date('2026-12-29T00:00:00-08:00').getTime();
+  const a = (event, onset, ends) => ({ event, onset, ends, geoms: [{}] });
+  const k = C.groupAlerts([
+    a('Flood Watch', '2026-12-30T04:00:00-08:00', '2026-12-31T10:00:00-08:00'),
+    a('Wind Advisory', '2026-12-28T04:00:00-08:00', '2026-12-29T10:00:00-08:00'),
+    a('Wind Advisory', '2026-12-28T04:00:00-08:00', '2026-12-29T18:00:00-08:00')], now);
+  assert.deepEqual(k.map((x) => [x.event, x.when, x.geoms.length]), [['Flood Watch', 'Starts Wed, Dec 30, 4:00 AM', 1], ['Wind Advisory', '2 alerts, times vary', 2]]);
+  assert.equal(k[0].color, '#2E8B57');
+});
