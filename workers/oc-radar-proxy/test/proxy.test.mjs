@@ -76,19 +76,19 @@ test('no Origin: harmless routes open, /rss and /ai-digest closed', async () => 
   assert.equal((await call('/ai-digest', { method: 'POST', body: {} })).status, 403);
 });
 
-test('digest: first call seeds once, later calls never pay', async () => {
+test('empty digest store: requests return 503 without fetching feeds or paying for a model', async () => {
   const before = claudeCalls;
-  const r1 = await call('/ai-digest', { origin: SITE, method: 'POST', body: { headlines: ['PLANTED fake 1', 'PLANTED fake 2', 'PLANTED fake 3'], force: true } });
-  const j1 = await r1.json();
-  assert.equal(r1.status, 200);
-  assert.equal(j1.digest, 'Digest from server headlines.');
-  assert.equal(claudeCalls, before + 1);
-  assert.ok(kvStore.has('digest'));
+  const beforeFetch = fetched.length;
   for (let i = 0; i < 5; i++) {
-    const r = await call('/ai-digest', { origin: SITE, method: 'POST', body: { headlines: ['PLANTED a', 'PLANTED b', 'PLANTED c'], force: true } });
-    assert.equal((await r.json()).digest, 'Digest from server headlines.');
+    const r = await call('/ai-digest', { origin: SITE, method: 'POST',
+      body: { headlines: ['PLANTED fake 1', 'PLANTED fake 2', 'PLANTED fake 3'], force: true } });
+    assert.equal(r.status, 503);
+    assert.deepEqual(await r.json(), { error: 'Digest not ready yet' });
+    assert.equal(r.headers.get('Cache-Control'), 'no-cache');
   }
-  assert.equal(claudeCalls, before + 1, 'force and headlines from callers must not trigger Claude');
+  assert.equal(claudeCalls, before);
+  assert.equal(fetched.length, beforeFetch, 'no upstream feed or model requests');
+  assert.equal(kvStore.has('digest'), false);
 });
 
 test('scheduled run refreshes the stored digest', async () => {
@@ -97,6 +97,23 @@ test('scheduled run refreshes the stored digest', async () => {
   await Promise.all(pending);
   assert.equal(claudeCalls, before + 1);
   assert.ok(JSON.parse(kvStore.get('digest')).timestamp > 0);
+});
+
+test('stored digest: requests serve the scheduled copy with no upstream requests', async () => {
+  const stored = JSON.parse(kvStore.get('digest'));
+  const before = claudeCalls;
+  const beforeFetch = fetched.length;
+  const r = await call('/ai-digest', { origin: SITE, method: 'POST',
+    body: { headlines: ['PLANTED fake headline'], force: true } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Cache-Control'), 'no-cache');
+  const j = await r.json();
+  assert.equal(j.digest, stored.text);
+  assert.equal(j.timestamp, new Date(stored.timestamp).toISOString());
+  assert.equal(j.cached, true);
+  assert.equal(typeof j.ageMinutes, 'number');
+  assert.equal(claudeCalls, before);
+  assert.equal(fetched.length, beforeFetch);
 });
 
 test('digest takes up to 10 Global Intelligence items, official or corroborated only, same 30 cap', async () => {

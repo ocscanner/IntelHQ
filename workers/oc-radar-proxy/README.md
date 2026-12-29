@@ -6,7 +6,7 @@ Source of the Cloudflare Worker `oc-radar-proxy` (https://oc-radar-proxy.ocscann
 - **v10** (Nov 10, 2026) adds the P02 security fixes:
   - Only OC Scanner's own sites may call it (`ALLOWED_ORIGINS`); other websites get 403.
   - `/rss` only fetches feeds from `FEED_HOSTS`. **Adding a news feed to IntelHQ or the public site? Add its host there too**, or that feed comes back empty.
-  - `/ai-digest` ignores headlines and `force` sent by callers. The digest is made 3 times a day by the cron schedule and stored in KV (`DIGEST_KV`), so visitors never cause paid Claude calls and can't change what it says.
+  - `/ai-digest` ignores headlines and `force` sent by callers. The digest is made 3 times a day by the cron schedule and stored in KV (`DIGEST_KV`), so visitors never cause paid Claude calls and can't change what it says. The route is read-only: an empty store returns 503 until the first cron run succeeds; it never fetches feeds or initializes a digest.
 
 Deployed Nov 12, 2026 (version `9b5c2b16`) by pasting `src/index.js` into the dashboard editor; KV binding and cron were set in the dashboard to match `wrangler.toml`.
 Deploy later changes: `npx wrangler deploy` from this folder, or paste into the dashboard editor. Tests: `node --test test/proxy.test.mjs test/digest-tips.test.mjs`.
