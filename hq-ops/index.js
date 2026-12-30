@@ -10,6 +10,7 @@ import { SOURCES, backupIfDue } from './backup.js';
 import { drillIfDue } from './drill.js';
 import { checkHealth, readState } from './checks.js';
 import { alertsRoute, sendDue } from './alerts.js';
+import { applyMode } from './mode.js';
 import { sendWeatherDrafts } from './weather-drafts.js';
 
 const HOST = 'hq.ocscanner.media';
@@ -37,6 +38,7 @@ export async function tick(env, now) {
   };
   for (const source of SOURCES) await step('hq.backup', () => backupIfDue(env, source, now));
   await step('hq.drill', () => drillIfDue(env, now));
+  await step('hq.mode', () => applyMode(env, now));
   let state = null;
   await step('hq.health', async () => { state = await checkHealth(env, now); });
   await step('hq.alerts', () => sendDue(env, state, now));

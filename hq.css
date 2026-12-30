@@ -370,5 +370,6 @@ body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradie
 .sh-tag{font-family:var(--fm);font-size:.66rem;color:var(--sh);border:1px solid var(--sh);padding:2px 8px;border-radius:3px;white-space:nowrap}
 #sh-alerts{margin-top:12px}#sh-alerts .sh-row{flex-wrap:wrap}#sh-alerts .sh-mid{min-width:min(220px,100%)}#sh-alerts .rbtn{margin-left:0;padding:8px 14px}
 .sh-email{background:var(--bg2);border:1px solid var(--border2);border-radius:4px;color:var(--text);font-size:16px;padding:6px 8px;width:220px;max-width:100%}
+.sh-day{width:auto}#sh-alerts>.sh-box+.sh-box{margin-top:12px}
 .sh-note{padding:9px 12px;font-size:.8rem;color:var(--text2)}
 .sh-log{margin:10px 0 20px}.sh-log summary{cursor:pointer;font-size:.8rem;color:var(--text2)}.sh-log .sh-detail{padding:4px 0}
