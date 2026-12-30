@@ -756,6 +756,15 @@
     document.getElementById('nr-desk-title').focus();
   };
 
+  // Carries an older HQ-only story over to the website desk. The copy here stays as it is.
+  window.sendDeskStoryToSite = function () {
+    const input = deskInputs();
+    const story = deskEditing ? getStory(deskEditing.id) : null;
+    if (!input.title || !input.body) { setText('nr-desk-feedback', 'Enter a headline and a story first.'); return; }
+    const links = [...new Set([story?.source, ...deskLinks(input.sources), ...deskLinks(input.body, true)].map(safeExternalUrl).filter(Boolean))];
+    window.SiteDesk.draft({ title: input.title, body: input.body, sources: links.join('\n') });
+  };
+
   window.openNewsroomDeskStory = function (storyId) {
     const story = getStory(storyId);
     if (!story || story.status === 'published' || !allowDeskSwitch()) return;
@@ -1841,10 +1850,11 @@
   };
 
   window.setNewsroomView = function (view) {
-    const valid = ['overview', 'discovery', 'queue', 'research', 'reviews', 'write', 'planner', 'digest', 'distribution'];
-    const target = valid.includes(view) ? view : 'reviews';
+    const valid = ['overview', 'discovery', 'queue', 'research', 'reviews', 'write', 'planner', 'digest', 'distribution', 'site-approve', 'site-write', 'site-live', 'site-breaking'];
+    const target = valid.includes(view) ? view : 'site-approve';
     document.querySelectorAll('.nr-view').forEach(element => element.classList.toggle('active', element.id === 'nr-view-' + target));
     document.querySelectorAll('.nr-tab').forEach(element => element.classList.toggle('active', element.dataset.nrView === target));
+    if (window.SiteDesk?.isView(target)) window.SiteDesk.open(target); // the website desk (site-desk.js)
     if (target === 'write') renderDeskStories();
     if (target === 'queue') renderStoryQueue();
     if (target === 'discovery') renderDiscovery();
@@ -1982,6 +1992,8 @@
   window.initNewsroom = function () {
     if (initialized) {
       renderAll();
+      const active = document.querySelector('#panel-newsroom .nr-view.active')?.id.replace('nr-view-', '');
+      if (window.SiteDesk?.isView(active) && document.getElementById('panel-newsroom').classList.contains('active')) window.SiteDesk.open(active);
       return;
     }
     initialized = true;

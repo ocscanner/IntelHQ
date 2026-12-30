@@ -4,6 +4,7 @@
  *   hq.ocscanner.media/gi/*  →  ocs-global-intel (service binding GLOBAL_INTEL), read-only
  *   hq.ocscanner.media/agents/*  →  the Agent Room: what the AI agents say to each other on GitHub
  *   hq.ocscanner.media/business/sync  →  Income, analytics, brand deals and Newsroom (D1 database HQ_DB), owner only
+ *   hq.ocscanner.media/site/*  →  the website desk: Command Center's publishing API (service binding COMMAND_CENTER), owner only
  *
  * Every other request goes straight to the static files (env.ASSETS), unchanged.
  * /gi/* answers only on hq.ocscanner.media, which Cloudflare Access protects (owner only).
@@ -17,6 +18,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/ops/digest') return storedDigest(request, url, env);
     if (url.pathname.startsWith('/business/')) return business(request, url, env);
+    if (url.pathname.startsWith('/site/')) return websiteDesk(request, url, env);
     if (url.pathname.startsWith('/agents/')) return agentRoom(request, url, env);
     if (url.pathname === '/gi' || url.pathname.startsWith('/gi/')) return globalIntel(request, url, env);
     return env.ASSETS.fetch(request);
@@ -253,6 +255,41 @@ export async function signedIn(request, env) {
     const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, bytes(parts[2]), new TextEncoder().encode(parts[0] + '.' + parts[1]));
   } catch (_) { return false; }
+}
+
+/* ── Website desk ────────────────────────────────────────────────────────────
+ * /site/<path>  →  Command Center's /api/admin/<path>, for site-desk.js
+ *
+ * Command Center decides what is allowed: it checks this same Access token again, accepts only the Owner, and
+ * answers a short list of routes (worker/hq/site.ts in OCScanner-Admin). Nothing is decided or stored here.
+ */
+const SITE_MAX_BODY = 1000000;
+
+async function websiteDesk(request, url, env) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+  const reply = (message, status) => new Response(JSON.stringify({ error: { message } }), { status, headers });
+  if (!HQ_HOSTS.has(url.hostname)) return reply('HQ only', 403);
+  if (!(await signedIn(request, env))) return reply('Sign in to HQ first', 403);
+  if (!env.COMMAND_CENTER) return reply('Command Center is not connected yet', 503);
+  const write = request.method !== 'GET';
+  // A page on another site can't set these two, so it can't publish as the owner.
+  if (write && (request.headers.get('Origin') !== url.origin || request.headers.get('X-HQ-Site') !== '1')) return reply('Refused', 403);
+  const body = write ? await request.text() : undefined;
+  if (write && body.length > SITE_MAX_BODY) return reply('That story is too long to save', 413);
+  const target = 'https://command-center.internal/api/admin' + url.pathname.slice('/site'.length) + url.search;
+  try {
+    const r = await env.COMMAND_CENTER.fetch(new Request(target, {
+      method: request.method, body,
+      headers: { 'Cf-Access-Jwt-Assertion': request.headers.get('Cf-Access-Jwt-Assertion'), ...(write ? { 'Content-Type': 'application/json', Origin: url.origin, 'X-OCS-CSRF': '1' } : {}) },
+    }));
+    const type = r.headers.get('Content-Type') || '';
+    // Library photos pass through as images; everything else is JSON.
+    if (/^image\/(jpeg|png|webp)$/.test(type)) return new Response(r.body, { status: r.status, headers: { ...headers, 'Content-Type': type, 'Cache-Control': 'private, max-age=3600' } });
+    return new Response(r.body, { status: r.status, headers });
+  } catch (e) {
+    console.error('website desk', e && e.message);
+    return reply(write ? 'Command Center did not answer. Refresh to see whether the change went through.' : 'Command Center did not answer', 502);
+  }
 }
 
 async function business(request, url, env) {
