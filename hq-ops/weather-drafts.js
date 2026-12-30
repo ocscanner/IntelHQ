@@ -4,10 +4,11 @@
  * removes it if the draft is withdrawn. This sends each one once, through the same devices as the health alerts.
  */
 import { alertSettings, deliver, sleeping } from './alerts.js';
+import { quietNow } from './mode.js';
 
 export const NOTES = 'alerts/weather/';
 const APPROVE = 'https://admin.ocscanner.media/social';
-/** A warning is worth waking up for. Watches and advisories wait for 7 AM. */
+/** A warning is worth waking up for. Watches and advisories wait for 7 AM, and in Away Mode for the override or its end. */
 const urgent = (note) => /Warning$/.test(note.event);
 
 export function draftMessage(notes) {
@@ -27,14 +28,14 @@ export async function sendWeatherDrafts(env, now) {
   if (!bucket) return null;
   const { objects } = await bucket.list({ prefix: NOTES, limit: 20 });
   if (!objects.length) return null;
-  const due = [], drop = [];
+  const away = (await quietNow(bucket, now)).active, due = [], drop = [];
   for (const { key } of objects) {
     let note = null;
     const file = await bucket.get(key);
     if (!file) continue;                                      // withdrawn a moment ago
     try { note = await file.json(); } catch (_) { /* dropped below */ }
     if (!note || typeof note.event !== 'string' || typeof note.area !== 'string' || !(Date.parse(note.notAfter) > now)) drop.push(key);
-    else if (urgent(note) || !sleeping(now)) due.push({ ...note, key });
+    else if (urgent(note) || !(away || sleeping(now))) due.push({ ...note, key });
   }
   if (drop.length) await bucket.delete(drop);
   if (!due.length) return null;

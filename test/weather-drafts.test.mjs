@@ -36,6 +36,14 @@ test('at night only warnings alert; the rest wait for morning', async () => {
   await sendWeatherDrafts(env, NOON);
   assert.equal(mails.length, 2);
 });
+test('in Away Mode only warnings alert, day or night; the override brings the rest back', async () => {
+  const mode = (m) => files.set('health/mode.json', JSON.stringify({ manual: { mode: 'on', at: NIGHT }, ...m }));
+  mode({}); files.set(NOTES + 'a.json', note('Wind Advisory')); files.set(NOTES + 'b.json', note('Red Flag Warning'));
+  await sendWeatherDrafts(env, NOON);
+  assert.deepEqual(mails.map((m) => m.subject), ['Red Flag Warning: post ready to approve']);
+  mode({ overrideUntil: NOON + 60000 }); await sendWeatherDrafts(env, NOON);
+  assert.equal(mails.length, 2);
+});
 test('a failed send is tried again', async () => {
   files.set(NOTES + 'a.json', note('Wind Advisory')); fail = true;
   assert.match((await sendWeatherDrafts(env, NOON)).failed, /down/);
