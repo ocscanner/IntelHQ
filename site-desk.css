@@ -34,7 +34,8 @@
 .sd-body ul, .sd-body ol, .sd-sources ul, .sd-flags ul { padding-left: 22px; }
 .sd-body blockquote { padding-left: 12px; border-left: 3px solid var(--border2); }
 .sd-body img, .sd-photo { max-width: 100%; max-height: 420px; border-radius: 7px; display: block; margin-top: 8px; }
-.sd-sources h4 { color: var(--text2); font-size: .95rem; }
+.sd-row + h4, .nr-help + h4 { margin-top: 18px; }
+.nr-desk > h4, .sd-sources h4 { color: var(--text2); font-size: .95rem; }
 .sd-flags { margin: 12px 0; padding: 12px; border: 1px solid var(--warn); border-radius: 7px; }
 .sd-reader .nr-review-details { margin-top: 16px; }
 .sd-reader .nr-review-details textarea { margin: 8px 0; }

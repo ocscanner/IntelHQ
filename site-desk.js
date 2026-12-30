@@ -220,8 +220,9 @@
 
   // ── To approve ──
   async function waitingList() {
-    const [ready, cites, queue] = await Promise.all([api('ai-candidates?status=READY_FOR_REVIEW&pageSize=50'), api('ai-candidates?status=NEEDS_CITATIONS&pageSize=50'), api('editorial?pageSize=100')]);
-    const data = { finished: [...ready.items, ...cites.items], sent: queue.items.filter((a) => a.status === 'SUBMITTED_FOR_REVIEW'), back: queue.items.filter((a) => a.status === 'CHANGES_REQUESTED') };
+    const [user, ready, cites, queue] = await Promise.all([whoAmI(), api('ai-candidates?status=READY_FOR_REVIEW&pageSize=50'), api('ai-candidates?status=NEEDS_CITATIONS&pageSize=50'), api('editorial?pageSize=100')]);
+    const data = { finished: [...ready.items, ...cites.items], sent: queue.items.filter((a) => a.status === 'SUBMITTED_FOR_REVIEW'), back: queue.items.filter((a) => a.status === 'CHANGES_REQUESTED'),
+      approved: queue.items.filter((a) => a.status === 'APPROVED' && a.author.id !== user.id) };
     count(data.finished.length + data.sent.length);
     return data;
   }
@@ -239,6 +240,7 @@
       card('From contributors', d.sent.length
         ? d.sent.map((a) => row(a.headline, `${a.author.displayName} · sent ${when(a.submittedAt)}`, btn('Review', () => act(() => readArticle(a.id)), 'primary')))
         : hint('No submissions are waiting.'),
+      d.approved.length ? [el('h4', {}, 'Approved, not on the site'), d.approved.map((a) => row(a.headline, `${a.author.displayName} · changed ${when(a.updatedAt)}`, btn('Review', () => act(() => readArticle(a.id)))))] : null,
       d.back.length ? hint(`Back with the writer: ${d.back.map((a) => `${a.headline} (${a.author.displayName})`).join(', ')}`) : null)));
   }
 
@@ -281,18 +283,26 @@
     const can = (x) => a.allowedActions.includes(x), notes = notesBox('What should the writer change?');
     show(reader(`From ${a.byline || a.author.displayName}${a.category ? ' · ' + a.category.name : ''}`, a.headline, a.summary, a.bodyHtmlSanitized, a.sourceReferences,
       a.featuredMediaId && el('img', { className: 'sd-photo', src: `/site/media/${a.featuredMediaId}/content`, alt: 'Main photo' }),
-      el('div', { className: 'sd-acts' }, can('publish') && confirmBtn('Approve & publish', publishNote, 'Yes, publish', () => publish(a)), can('edit') && btn('Edit first', () => act(async () => edit(a)))),
+      el('div', { className: 'sd-acts' }, mayPublish(a) && confirmBtn('Approve & publish', publishNote, 'Yes, publish', () => approveAndPublish(a)), can('edit') && btn('Edit first', () => act(async () => edit(a)))),
       can('request_changes') && el('details', { className: 'nr-review-details' }, el('summary', {}, 'Send it back'), notes, btn('Send back to the writer', () => act(async () => {
         const text = notes.value.trim();
         if (!text) throw new Error('Tell the writer what to change first.');
         await api(`articles/${a.id}/request-changes`, 'POST', { version: a.version, notes: text });
-        let seen = true;
-        await api(`articles/${a.id}/comments`, 'POST', { body: text }).catch(() => { seen = false; }); // the note the writer sees in the editor
-        open('site-approve', seen ? { text: 'Sent back with your note.' } : { text: 'Sent back, but the writer can’t see your note. Add it in Command Center.', bad: true });
+        open('site-approve', { text: 'Sent back with your note.' });
       })))));
     box().querySelector('h3').focus();
   }
 
+  // A contributor's approved story that changed since needs a fresh yes for this exact version before it can go up.
+  const mayPublish = (a) => ['publish', 'approve'].some((x) => a.allowedActions.includes(x));
+  async function approveAndPublish(a, done) {
+    if (a.allowedActions.includes('publish')) await publish(a);
+    else {
+      const approved = (await api(`articles/${a.id}/approve`, 'POST', { version: a.version })).article;
+      try { await publish(approved); } catch (e) { if (form && form.id === a.id) { form = fromArticle(approved); keep(); } goTo('site-approve', { text: `Approved, but it didn’t publish: ${e.message}`, bad: true }); return; }
+    }
+    if (done) done();
+  }
   async function publish(article) {
     const done = (await api(`articles/${article.id}/publish`, 'POST', { version: article.version })).article;
     recount();
@@ -395,15 +405,15 @@
   }
   async function listDrafts() {
     const [user, a, b, c] = await Promise.all([whoAmI(), api('articles?status=DRAFT&pageSize=50'), api('articles?status=CHANGES_REQUESTED&pageSize=50'), api('articles?status=APPROVED&pageSize=50')]);
-    // A contributor's unfinished drafts stay theirs until they send them in.
-    return [...[...a.items, ...b.items].filter((x) => x.author.id === user.id), ...c.items].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
+    // A contributor's unfinished drafts stay theirs until they send them in; approved ones are under To approve.
+    return [...a.items, ...b.items, ...c.items].filter((x) => x.author.id === user.id).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
   }
   function readBack(a) {
     turn++;
     show(reader(a.category ? a.category.name : 'No section', a.headline, a.summary, a.bodyHtmlSanitized, a.sourceReferences,
       a.featuredMediaId && el('img', { className: 'sd-photo', src: `/site/media/${a.featuredMediaId}/content`, alt: 'Main photo' }),
-      a.allowedActions.includes('publish')
-        ? el('div', { className: 'sd-acts' }, confirmBtn('Publish', publishNote, 'Yes, publish', async () => { await publish(a); form = blank(); keep(); }), btn('Keep editing', () => open('site-write')))
+      mayPublish(a)
+        ? el('div', { className: 'sd-acts' }, confirmBtn('Publish', publishNote, 'Yes, publish', () => approveAndPublish(a, () => { form = blank(); keep(); })), btn('Keep editing', () => open('site-write')))
         : hint('This one can’t be published from here. ', inAdmin(`/articles/${a.id}`))));
     box().querySelector('h3').focus();
   }
@@ -430,7 +440,7 @@
         return el('article', { className: 'sd-row sd-live' }, el('div', {}, el('strong', {}, outside(`${SITE}/post?p=${encodeURIComponent(s.slug)}`, s.headline)), el('p', {}, [s.categoryName, when(s.publishedAt)].filter(Boolean).join(' · ')),
           el('div', { className: 'sd-flips' }, flip('isFeatured', 'Lead story'), flip('showOnHomepage', 'On the homepage'), flip('isBreaking', 'Breaking'))),
         el('div', { className: 'sd-acts' }, confirmBtn('Edit', 'It comes off the site until you publish it again.', 'Take it down & edit', async () => { if (mayLeave()) { form = blank(); edit(await off(), { text: 'It’s off the site. Publish it again when you’re done.' }); } }, 'quiet'),
-          confirmBtn('Take down', 'Take it off the site?', 'Yes, take it down', async () => { await off(); open('site-live', { text: 'Taken down. It’s kept under Write.' }); }, 'danger')));
+          confirmBtn('Take down', 'Take it off the site?', 'Yes, take it down', async () => { await off(); open('site-live', { text: 'Taken down. It’s kept under Write, or To Approve if someone else wrote it.' }); }, 'danger')));
       }) : hint('No stories are live from Command Center.'), hint('Older stories kept as files on the site aren’t listed here.'))));
   }
 
