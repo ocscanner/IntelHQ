@@ -2,15 +2,14 @@
  * Free live layer for the livery-board Worker. No keys, no cost.
  *
  * Every check (about every 10 minutes, started by a request to /live):
- *   1. A SoCal sweep (everything within 250 nm, adsb.lol, then airplanes.live, then adsb.one), plus
- *      one worldwide request for every roster hex (adsb.lol, then adsb.fi, then airplanes.live).
- *      Either one answering is enough.
+ *   1. A SoCal sweep (everything within 250 nm) plus one worldwide request for every roster hex,
+ *      both from adsb.lol. Either one answering is enough.
  *   2. For each airborne tail, its route from adsbdb.com by callsign (cached 12 hours per callsign).
  *   3. Works out which tails are heading to, on the ground at, or just left a SoCal airport,
  *      with an arrival estimate, and saves that as `live`.
  *   4. Logs every SoCal visit (arrivals, time on the ground, departures) by day as `visits`,
  *      kept 30 days. This log is what a daily flight queue can be built from.
- *   5. Fills in missing hex codes for roster tails over time (adsbdb, then adsb.fi by registration).
+ *   5. Fills in missing hex codes for roster tails over time (adsb.lol, by registration).
  */
 
 import { maybeEdition } from './edition.js';
@@ -25,29 +24,24 @@ export const AIRPORTS = {
   PSP: { lat: 33.8297, lon: -116.5067, name: 'Palm Springs' },
 };
 const TZ = 'America/Los_Angeles';
-const UA = { 'User-Agent': 'OC-Scanner-IntelHQ-livery-board/1.0 (personal, non-commercial)' };
-const ADSBFI = 'https://opendata.adsb.fi/api/v2';
-// Live sources, tried in order. All take a comma-separated hex list and answer in the ADS-B Exchange v2 format.
-// adsb.lol first: it answers Cloudflare Workers, and its data is open (ODbL: any use, with credit).
-// adsb.fi and airplanes.live (personal, non-commercial use) refused Cloudflare's addresses in Dec 2026;
-// they stay as fallbacks in case that changes.
+const UA = { 'User-Agent': 'OC-Scanner-IntelHQ-livery-board/1.0 (+https://ocscanner.media/liveries)' };
+// Positions come only from adsb.lol: its data is open (ODbL: any use, with credit). This board feeds a public page,
+// so don't add adsb.fi or airplanes.live, which are for personal, non-commercial use only.
+const ADSBLOL = 'https://api.adsb.lol/v2';
 const SOURCES = [
-  { name: 'adsb.lol', url: hexes => `https://api.adsb.lol/v2/hex/${hexes}` },
-  { name: 'adsb.fi', url: hexes => `${ADSBFI}/icao/${hexes}` },
-  { name: 'airplanes.live', url: hexes => `https://api.airplanes.live/v2/hex/${hexes}` },
+  { name: 'adsb.lol', url: hexes => `${ADSBLOL}/hex/${hexes}` },
 ];
 // SoCal sweep: one circle covering all seven airports with room for arrivals (~35 minutes out).
 export const SWEEP = { lat: 33.55, lon: -117.6, nm: 250 };
 const WORLD_EVERY = 30 * 60e3 - 60e3;   // ~every 30 minutes (a minute of slack for schedule jitter)
 const WORLD_BACKOFF = 60 * 60e3;
 const SWEEP_SOURCES = [
-  // Through the IntelHQ radar Worker (service binding RADAR): it already tries adsb.lol, airplanes.live
-  // and adsb.one, and it is answered when this Worker is refused.
+  // Through the IntelHQ radar Worker (service binding RADAR) first: it's answered when this Worker is refused.
   { name: 'radar', binding: 'RADAR', url: (lat, lon, d) => `https://oc-radar-proxy/flights?lat=${lat}&lon=${lon}&dist=${d}` },
-  { name: 'adsb.lol', url: (lat, lon, d) => `https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/${d}` },
-  { name: 'airplanes.live', url: (lat, lon, d) => `https://api.airplanes.live/v2/point/${lat}/${lon}/${d}` },
-  { name: 'adsb.one', url: (lat, lon, d) => `https://api.adsb.one/v2/point/${lat}/${lon}/${d}` },
+  { name: 'adsb.lol', url: (lat, lon, d) => `${ADSBLOL}/lat/${lat}/lon/${lon}/dist/${d}` },
 ];
+// Routes: adsbdb's route data can't be republished without its author's permission, so they show in IntelHQ only
+// (edition.js leaves them out of the public editions).
 const ADSBDB = 'https://api.adsbdb.com/v0';
 const ROUTE_TTL = 12 * 3600e3;
 const ROUTE_LOOKUPS_PER_RUN = 15;
@@ -100,6 +94,9 @@ export async function liveTick(env, roster, now = new Date()) {
       try {
         const r = s.binding ? await env[s.binding].fetch(new Request(urlFor(s), { headers: UA })) : await fetch(urlFor(s), { headers: UA });
         if (!r.ok) { tried.push(`${label} ${s.name} HTTP ${r.status}`); continue; }
+        // The radar Worker can fall back to sources that don't allow a public page; take only its adsb.lol answers.
+        const via = r.headers.get('X-Source') || '';
+        if (s.binding && via && via !== 'all-empty' && !via.includes('adsb.lol')) { tried.push(`${label} ${s.name} answered from ${via}`); continue; }
         const j = await r.json();
         if (!Array.isArray(j.ac)) { tried.push(`${label} ${s.name} unexpected answer`); continue; }
         // 250 nm around SoCal is never empty: an empty sweep means the source failed (the radar Worker
@@ -208,6 +205,17 @@ export async function liveTick(env, roster, now = new Date()) {
   const visits = await readJSON(env, 'visits', {});
   const today = pacificDate(now);
   const day = (visits[today] ||= []);
+  // Seen flying: any earlier stop still open is over, wherever it's going and even if the route isn't known.
+  for (const rec of live.aircraft) {
+    if (rec.onGround || rec.asOf || !(rec.gs > 100)) continue;
+    for (const v of [...(visits[addDays(today, -1)] || []), ...day]) {
+      if (v.reg !== rec.reg || !v.groundFrom || v.closed) continue;
+      Object.assign(v, { closed: true, lastAt: live.updated, outFlight: rec.flight });
+      // Only a sighting still close by says roughly when it left.
+      if (nm(rec.lat, rec.lon, AIRPORTS[v.apt].lat, AIRPORTS[v.apt].lon) <= DEPARTED_NM) v.departedSeen = live.updated;
+      if (rec.status === 'departed' && rec.apt === v.apt) v.to = rec.route.to;
+    }
+  }
   for (const rec of live.aircraft) {
     if (!['ground', 'inbound', 'departed'].includes(rec.status)) continue;
     // One visit per tail per airport per stop: the inbound leg, the time on the ground, and the leg out.
@@ -221,7 +229,7 @@ export async function liveTick(env, roster, now = new Date()) {
     } else if (rec.status === 'departed') {
       // Already logged this departure on an earlier run: just note we still see it.
       const done = day.find(x => x.reg === rec.reg && x.apt === rec.apt && x.closed && x.outFlight === rec.flight);
-      if (done) { done.lastAt = live.updated; continue; }
+      if (done) { done.lastAt = live.updated; done.to ||= rec.route.to; continue; }
       if (!v) { v = { reg: rec.reg, apt: rec.apt, first: 'departed', firstAt: live.updated }; day.push(v); }
       if (!v.outFlight) { v.outFlight = rec.flight; v.to = rec.route.to; v.departedSeen = live.updated; }
       v.closed = true;
@@ -269,14 +277,9 @@ async function lookupRoute(callsign, t) {
 
 async function lookupHex(reg) {
   try {
-    const r = await fetch(`${ADSBDB}/aircraft/${encodeURIComponent(reg)}`, { headers: UA });
-    if (r.ok) { const m = (await r.json()).response?.aircraft?.mode_s; if (m) return m; }
-  } catch {}
-  try {
-    const r = await fetch(`${ADSBFI}/registration/${encodeURIComponent(reg)}`, { headers: UA });
-    if (r.ok) { const a = (await r.json()).ac?.[0]; if (a?.hex) return a.hex; }
-  } catch {}
-  return null;
+    const r = await fetch(`${ADSBLOL}/reg/${encodeURIComponent(reg)}`, { headers: UA });
+    return (r.ok && (await r.json()).ac?.[0]?.hex) || null;
+  } catch { return null; }
 }
 
 // What the page reads: live positions, today's and recent visits, last seen per tail.

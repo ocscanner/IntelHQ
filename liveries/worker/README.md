@@ -6,16 +6,18 @@ The service behind **News & Weather → Special Liveries** in IntelHQ. It has tw
 
 About every 10 minutes (`src/live.js`):
 
-1. **A SoCal sweep:** one request for everything within 250 nm of SoCal, kept only for roster tails. It goes through the IntelHQ radar Worker (`oc-radar-proxy`, reached by the `RADAR` service binding in `wrangler.toml`), which tries adsb.lol, airplanes.live and adsb.one; if that fails it asks those three directly. This is what the board depends on, and it's the same kind of request the IntelHQ radar makes.
-   **Plus a worldwide lookup:** one request for every roster tail's transponder (hex) code (adsb.lol, then adsb.fi, then airplanes.live), so the cards can say where the rest are. From Cloudflare, adsb.lol sometimes refuses this one with "too many requests" and the other two block Cloudflare, so it's a bonus, run at most every 30 minutes and not for an hour after a refusal; in between, the last outside positions are kept (with `asOf`). A run succeeds if either part answers. `/status` and `/live` show the last 36 runs (`lastRun.history`).
+1. **A SoCal sweep:** one request for everything within 250 nm of SoCal, kept only for roster tails. It goes through the IntelHQ radar Worker (`oc-radar-proxy`, reached by the `RADAR` service binding in `wrangler.toml`), using only its adsb.lol answers; if that fails it asks adsb.lol directly. This is what the board depends on, and it's the same kind of request the IntelHQ radar makes.
+   **Plus a worldwide lookup:** one request for every roster tail's transponder (hex) code (adsb.lol), so the cards can say where the rest are. From Cloudflare, adsb.lol sometimes refuses this one with "too many requests", so it's a bonus, run at most every 30 minutes and not for an hour after a refusal; in between, the last outside positions are kept (with `asOf`). A run succeeds if either part answers. `/status` and `/live` show the last 36 runs (`lastRun.history`).
 2. **Each airborne tail's route from adsbdb.com, by callsign.** Cached 12 hours per callsign, and dropped if it doesn't fit where the plane actually is.
 3. **Sorts the tails** into heading to a SoCal airport (with an arrival estimate from distance and speed), on the ground at one, just left one, or in the area. It saves that as `GET /live`.
 4. **Logs every SoCal visit by day** (inbound flight, time on the ground, outbound flight), kept 30 days, plus where each tail was last seen. This log is the base for a daily flight queue.
-5. **Fills in missing hex codes** over time: three roster jets still have none, so it tries adsbdb, then adsb.fi by registration when the plane flies.
+5. **Fills in missing hex codes** over time: three roster jets still have none, so it asks adsb.lol by registration, which works once the plane flies.
 
 **What actually starts each check:** Cloudflare runs the Worker's own schedule in whichever data center is least busy, and the free sources refuse those. So checks are started by requests to `/live` (which runs one in the background if the last good update is over 9 minutes old): the GitHub Actions workflow `.github/workflows/livery-ping.yml` every 10 minutes, plus anyone with the page open. The Cloudflare schedule no longer runs the live check (set `LIVE_ON_SCHEDULE = "1"` to bring it back); it still drives the optional AeroDataBox layer. Each run's data center is in `lastRun.history[].colo`.
 
-No keys and no cost. adsb.lol's data is under the Open Database License (ODbL): any use, including on a public or commercial page, as long as it's credited, which the page does. The two fallbacks are personal, non-commercial use only. Also check adsbdb's terms before any commercial use.
+No keys and no cost. adsb.lol's data is under the Open Database License (ODbL): any use, including on a public or commercial page, as long as it's credited, which the page does. Don't add adsb.fi or airplanes.live: they're for personal, non-commercial use only.
+
+**Routes are private for now.** adsbdb's route data can't be published without permission from its author, David J Taylor, so origins, destinations and "Heading in" show in IntelHQ but are left out of `/edition`. Once he agrees, set `PUBLIC_ROUTES = "1"` in `wrangler.toml` and credit him on the page. The free alternative (Virtual Radar Server standing data, CC0) was tested on Dec 29, 2026 and matched only 15 of 64 flights the board had logged, so it isn't usable. `/live` still carries routes and has no sign-in.
 
 Routes:
 
@@ -98,6 +100,6 @@ They run the Worker against a fake AeroDataBox airport board and fake storage: m
 `GET /edition` serves the latest twice-daily snapshot for the ocscanner.media Special Liveries page (`/edition?list=1` lists the last 14 days, `/edition?date=YYYY-MM-DD&slot=morning` gets one). The first successful live check after each hour in `EDITION_HOURS` (Pacific, default `6,15`) makes it (`src/edition.js`):
 
 - **Parked**: planes on the ground at a SoCal airport, from the visit log. Parked planes often switch their transponders off, so a plane last seen on the ground (and not seen leaving or flying since) counts for up to 18 hours; `overnight` marks one parked before midnight.
-- **Heading in**: inbound right now, with an arrival estimate.
+- **Heading in**: inbound right now, with an arrival estimate. Only with `PUBLIC_ROUTES` on.
 - **Seen today**: every SoCal stop logged so far today.
 

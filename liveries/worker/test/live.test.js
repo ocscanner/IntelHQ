@@ -31,19 +31,18 @@ let calls;
 globalThis.fetch = async (url) => {
   url = String(url); calls.push(url);
   if (url.includes('liveries.json')) return new Response(JSON.stringify({ aircraft: roster }));
-  if (url.includes('api.adsb.lol/v2/hex/') || url.includes('opendata.adsb.fi/api/v2/icao/')) {
-    const want = url.split(/\/icao\/|\/hex\//)[1].split(',');
+  if (url.includes('api.adsb.lol/v2/hex/')) {
+    const want = url.split('/hex/')[1].split(',');
     return new Response(JSON.stringify({ ac: feed.filter(a => want.includes(a.hex)) }));
   }
-  if (url.includes('api.adsb.lol/v2/lat/') || url.includes('/v2/point/')) {   // SoCal sweep: nearby planes plus strangers
+  if (url.includes('api.adsb.lol/v2/lat/')) {   // SoCal sweep: nearby planes plus strangers
     return new Response(JSON.stringify({ ac: [...feed.filter(a => nm(a.lat, a.lon, SWEEP.lat, SWEEP.lon) <= SWEEP.nm), { hex: 'aaaaaa', lat: 33.6, lon: -117.9, alt_baro: 5000, gs: 200 }] }));
   }
-  if (url.includes('opendata.adsb.fi/api/v2/registration/D-ABPU')) return new Response(JSON.stringify({ ac: [{ hex: '3c4b40' }] }));
+  if (url.includes('api.adsb.lol/v2/reg/D-ABPU')) return new Response(JSON.stringify({ ac: [{ hex: '3c4b40' }] }));
   if (url.includes('adsbdb.com/v0/callsign/')) {
     const cs = decodeURIComponent(url.split('/callsign/')[1]);
     return ROUTES[cs] ? new Response(JSON.stringify({ response: { flightroute: ROUTES[cs] } })) : new Response('{"response":"unknown callsign"}', { status: 404 });
   }
-  if (url.includes('adsbdb.com/v0/aircraft/')) return new Response('{"response":"unknown aircraft"}', { status: 404 });
   if (url.includes('cdn-cgi/trace')) return new Response('colo=LAX\n');
   throw new Error('unexpected fetch ' + url);
 };
@@ -124,7 +123,7 @@ test('worldwide lookup runs at most every 30 minutes and backs off an hour after
   assert.equal(world(), 1, 'not again after 5 minutes');
   assert.ok(kv('live').aircraft.some(a => a.reg === 'N8653A' || a.status === 'elsewhere' && a.asOf), 'outside planes carried over with asOf');
   const saved = globalThis.fetch;
-  globalThis.fetch = async (u) => /\/v2\/hex\/|adsb\.fi\/api\/v2\/icao/.test(String(u)) ? (calls.push(String(u)), new Response('', { status: 429 })) : saved(u);
+  globalThis.fetch = async (u) => /\/v2\/hex\//.test(String(u)) ? (calls.push(String(u)), new Response('', { status: 429 })) : saved(u);
   await liveTick(env, roster, new Date(t0.getTime() + 31 * 60e3));
   const after429 = world();
   await liveTick(env, roster, new Date(t0.getTime() + 62 * 60e3));
@@ -153,7 +152,7 @@ test('uses the radar Worker for the sweep when the RADAR binding is there', asyn
 
 test('worldwide lookup refused (429) but the SoCal sweep answers: SoCal planes still show, run is ok', async () => {
   const saved = globalThis.fetch;
-  globalThis.fetch = async (u) => /\/v2\/hex\/|adsb\.fi\/api\/v2\/icao/.test(String(u)) ? new Response('', { status: 429 }) : saved(u);
+  globalThis.fetch = async (u) => /\/v2\/hex\//.test(String(u)) ? new Response('', { status: 429 }) : saved(u);
   const r = await liveTick(env, roster, new Date('2026-12-23T20:00:00Z'));
   globalThis.fetch = saved;
   assert.equal(r.ok, true);
@@ -168,19 +167,17 @@ test('worldwide lookup refused (429) but the SoCal sweep answers: SoCal planes s
   assert.ok(r.partial.some(x => /worldwide adsb\.lol HTTP 429/.test(x)));
 });
 
-test('sweep source refused: falls back to airplanes.live for the sweep', async () => {
-  const saved = globalThis.fetch;
-  globalThis.fetch = async (u) => String(u).includes('api.adsb.lol/v2/lat/') ? new Response('', { status: 429 }) : saved(u);
+test('radar Worker answered from a source that bars public use: not used, adsb.lol is asked directly', async () => {
+  env.RADAR = { fetch: async () => new Response(JSON.stringify({ ac: feed }), { headers: { 'X-Source': 'api.airplanes.live' } }) };
   const r = await liveTick(env, roster);
-  globalThis.fetch = saved;
-  assert.equal(r.ok, true);
-  assert.equal(r.sweep, 'airplanes.live');
+  assert.equal(r.sweep, 'adsb.lol');
+  assert.ok(r.partial.some(x => /radar answered from api\.airplanes\.live/.test(x)));
   assert.equal(kv('live').aircraft.length, 5);
 });
 
 test('sweep down but worldwide answers: run is ok from the worldwide lookup', async () => {
   const saved = globalThis.fetch;
-  globalThis.fetch = async (u) => /\/v2\/lat\/|\/v2\/point\//.test(String(u)) ? new Response('', { status: 503 }) : saved(u);
+  globalThis.fetch = async (u) => /\/v2\/lat\//.test(String(u)) ? new Response('', { status: 503 }) : saved(u);
   const r = await liveTick(env, roster);
   globalThis.fetch = saved;
   assert.equal(r.ok, true);
@@ -191,11 +188,11 @@ test('sweep down but worldwide answers: run is ok from the worldwide lookup', as
 
 test('if every source is down, the last good data stays and the error is noted; a first failed run is still visible', async () => {
   const saved = globalThis.fetch;
-  const down = async (u) => /adsb\.fi\/api\/v2\/icao|airplanes\.live|api\.adsb\.lol|api\.adsb\.one/.test(String(u)) ? new Response('', { status: 503 }) : saved(u);
+  const down = async (u) => /api\.adsb\.lol/.test(String(u)) ? new Response('', { status: 503 }) : saved(u);
   globalThis.fetch = down;
   await liveTick(env, roster);
   assert.equal(kv('live').updated, null);
-  assert.match(kv('live').error, /SoCal adsb\.lol HTTP 503; SoCal airplanes\.live HTTP 503; SoCal adsb\.one HTTP 503; worldwide adsb\.lol HTTP 503/);
+  assert.match(kv('live').error, /SoCal adsb\.lol HTTP 503; worldwide adsb\.lol HTTP 503/);
   globalThis.fetch = saved;
   const t0 = Date.now();
   await liveTick(env, roster, new Date(t0));
@@ -262,4 +259,20 @@ test('the Cloudflare schedule does not run the live check unless LIVE_ON_SCHEDUL
   let p; await worker.scheduled({}, env, { waitUntil: x => { p = x; } }); await p;
   assert.equal(kv('liverun'), null);
   assert.ok(!calls.some(u => u.includes('adsb')));
+});
+
+test('positions are only ever asked of adsb.lol', async () => {
+  await liveTick(env, roster);
+  assert.deepEqual([...new Set(calls.map(u => new URL(u).hostname))].sort(), ['api.adsb.lol', 'api.adsbdb.com']);
+});
+
+test('a parked plane seen flying is closed out, across midnight and without a known route', async () => {
+  const at = h => new Date(Date.parse('2026-12-28T05:17:00Z') + h * 3600e3);   // 9:17 PM Pacific, Dec 27
+  feed = [{ hex: 'abe42c', flight: 'SWA1561', lat: 32.7310, lon: -117.1892, alt_baro: 'ground', gs: 0, seen: 1 }];
+  await liveTick(env, roster, at(0));
+  feed = [{ hex: 'abe42c', flight: 'SWA9999', lat: 35.5, lon: -119.5, alt_baro: 30000, gs: 430, seen: 1 }];
+  await liveTick(env, roster, at(9.5));                                        // 6:47 AM, Dec 28
+  const v = kv('visits')['2026-12-27'].find(x => x.reg === 'N8653A');
+  assert.equal(v.closed, true);
+  assert.equal(v.outFlight, 'SWA9999');
 });
