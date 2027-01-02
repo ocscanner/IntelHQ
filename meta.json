@@ -1,0 +1,22 @@
+{
+  "stations": {
+    "satellites": 11,
+    "updated": "2027-01-02T18:26:29Z"
+  },
+  "visual": {
+    "satellites": 154,
+    "updated": "2027-01-02T18:26:29Z"
+  },
+  "weather": {
+    "satellites": 73,
+    "updated": "2027-01-02T18:26:29Z"
+  },
+  "gps": {
+    "satellites": 32,
+    "updated": "2027-01-02T18:26:29Z"
+  },
+  "starlink": {
+    "satellites": 10478,
+    "updated": "2027-01-02T00:39:40Z"
+  }
+}
